@@ -9,7 +9,7 @@ void swapJobs(List<Job> jobList, int firstIndex, int secondIndex) {
     jobList[secondIndex] = temp;
   }
 
-  List<List<Job>> filterJobsByCity(List<Job> jobList, String filterType){
+  List<List<Job>> filterJobsBySalary(List<Job> jobList, String filterType){
     List<List<Job>> filteredList = [];
     bool cityExists = false;
     for (int i = 0; i < jobList.length - 1; i++){
