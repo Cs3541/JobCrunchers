@@ -49,7 +49,8 @@ void swapJobs(List<Job> jobList, int firstIndex, int secondIndex) {
     }
     return filteredList;
   }
-
+  
+  //Filters the job list by AI risk score and groups them by country. It returns a list of lists, where each inner list contains jobs from the same country. The jobs within each country list are sorted based on the specified filter type (ascending or descending) of AI risk score.
   List<List<Job>> filterJobsByAIRisk(List<Job> jobList, String filterType){
     List<List<Job>> filteredList = [];
     bool countryExists = false;

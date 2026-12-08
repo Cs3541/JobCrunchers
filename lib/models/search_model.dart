@@ -19,6 +19,24 @@ class SearchModel {
 
     return matchingJobs.isNotEmpty ? matchingJobs : null;
   }
+
+  //A search method that returns a list of jobs that match the search query based on primary skill. It returns null if no matches are found.
+  List<Job>? searchJobSkills(List<Job> jobs, String skillQuery) {
+    final normalizedQuery = skillQuery.trim().toLowerCase();
+    List<Job> matchingJobs = [];
+    if (normalizedQuery.isEmpty) {
+      return null;
+    }
+
+    for (final job in jobs) {
+      final jobSkill = job.primarySkill;
+      if (jobSkill != null && jobSkill.trim().toLowerCase() == normalizedQuery) {
+        matchingJobs.add(job);
+      }
+    }
+
+    return matchingJobs.isNotEmpty ? matchingJobs : null;
+  }
   
   //An unused search method
   List<Job> searchJobs(List<Job> jobs, String query) {
