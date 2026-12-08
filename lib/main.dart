@@ -1,121 +1,313 @@
 import 'package:flutter/material.dart';
 
+import 'models/calendar_event_store.dart';
+import 'views/calendar_page.dart';
+
 void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final CalendarEventStore _eventStore = CalendarEventStore();
+
+  @override
+  void dispose() {
+    _eventStore.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Job Crunchers',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF315C9B)),
+        useMaterial3: true,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: HomePage(eventStore: _eventStore),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+class HomePage extends StatefulWidget {
+  const HomePage({super.key, required this.eventStore});
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+  final CalendarEventStore eventStore;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<HomePage> createState() => _HomePageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _HomePageState extends State<HomePage> {
+  static const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  void _incrementCounter() {
+  DateTime? _expandedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.eventStore.addListener(_eventsChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant HomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.eventStore != widget.eventStore) {
+      oldWidget.eventStore.removeListener(_eventsChanged);
+      widget.eventStore.addListener(_eventsChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.eventStore.removeListener(_eventsChanged);
+    super.dispose();
+  }
+
+  void _eventsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _openCalendar() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => CalendarPage(eventStore: widget.eventStore),
+      ),
+    );
+  }
+
+  void _expandDay(DateTime date) {
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _expandedDate = DateUtils.dateOnly(date);
     });
+  }
+
+  Widget _calendarButton(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Material(
+      shape: const CircleBorder(),
+      color: colors.primaryContainer,
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        tooltip: 'Calendar',
+        onPressed: _openCalendar,
+        icon: const Icon(Icons.calendar_month),
+      ),
+    );
+  }
+
+  Widget _buildWeekView(
+    BuildContext context,
+    List<DateTime> week,
+    DateTime today,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Padding(
+      key: const ValueKey('home-week'),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'This week',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              _calendarButton(context),
+            ],
+          ),
+          Row(
+            children: week.map((date) {
+              final isToday = DateUtils.isSameDay(date, today);
+              final hasEvents = widget.eventStore.eventsFor(date).isNotEmpty;
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: InkWell(
+                    key: ValueKey(
+                      'home-day-${date.year}-${date.month}-${date.day}',
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _expandDay(date),
+                    child: Container(
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: isToday
+                            ? colors.primaryContainer
+                            : hasEvents
+                                ? colors.secondaryContainer
+                                : colors.surface,
+                        border: Border.all(
+                          color: isToday ? colors.primary : colors.outlineVariant,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: 3,
+                            left: 4,
+                            child: Text(
+                              '${date.day}',
+                              style: TextStyle(
+                                color: isToday
+                                    ? colors.onPrimaryContainer
+                                    : colors.onSurface,
+                                fontWeight: isToday
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 3),
+                              child: Text(
+                                _weekdayNames[date.weekday % 7],
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            ),
+                          ),
+                          if (hasEvents)
+                            Positioned(
+                              top: 5,
+                              right: 4,
+                              child: Icon(
+                                Icons.event,
+                                size: 12,
+                                color: colors.primary,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExpandedDayView(BuildContext context, DateTime date) {
+    final colors = Theme.of(context).colorScheme;
+    final events = widget.eventStore.eventsFor(date);
+
+    return Padding(
+      key: ValueKey('expanded-home-day-${date.year}-${date.month}-${date.day}'),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Back to week',
+                onPressed: () => setState(() => _expandedDate = null),
+                icon: const Icon(Icons.arrow_back),
+              ),
+              Expanded(
+                child: Text(
+                  '${_weekdayNames[date.weekday % 7]}, '
+                  '${date.month}/${date.day}/${date.year}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              _calendarButton(context),
+            ],
+          ),
+          const Divider(),
+          Expanded(
+            child: events.isEmpty
+                ? Center(
+                    child: Text(
+                      'No events for this day.',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: events.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final event = events[index];
+                      return Card(
+                        child: ListTile(
+                          title: Text(
+                            '${event.time.format(context)}: '
+                            '${event.description}',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final today = DateUtils.dateOnly(DateTime.now());
+    final sunday = today.subtract(Duration(days: today.weekday % 7));
+    final week = List.generate(
+      7,
+      (index) => sunday.add(Duration(days: index)),
+    );
+    final isExpanded = _expandedDate != null;
+
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => Align(
+            alignment: Alignment.bottomCenter,
+            child: AnimatedContainer(
+              key: const Key('homeSection'),
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+              width: double.infinity,
+              height: constraints.maxHeight * (isExpanded ? 0.88 : 0.25),
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: isExpanded
+                    ? _buildExpandedDayView(context, _expandedDate!)
+                    : _buildWeekView(context, week, today),
+              ),
             ),
-          ],
+          ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
