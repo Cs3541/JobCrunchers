@@ -2,8 +2,10 @@ import 'package:job_crunchers/models/job_model.dart';
 
 class SearchModel {
 
-  Job? searchJobTitle(List<Job> jobs, String query) {
+  //A search method that returns a job
+  List<Job>? searchJobTitle(List<Job> jobs, String query) {
     final normalizedQuery = query.trim().toLowerCase();
+    List<Job> matchingJobs = [];
     if (normalizedQuery.isEmpty) {
       return null;
     }
@@ -11,11 +13,11 @@ class SearchModel {
     for (final job in jobs) {
       final jobTitle = job.jobTitle;
       if (jobTitle != null && jobTitle.trim().toLowerCase() == normalizedQuery) {
-        return job;
+        matchingJobs.add(job);
       }
     }
 
-    return null;
+    return matchingJobs.isNotEmpty ? matchingJobs : null;
   }
   
   List<Job> searchJobs(List<Job> jobs, String query) {
