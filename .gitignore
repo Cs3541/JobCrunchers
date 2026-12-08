@@ -36,6 +36,8 @@ migrate_working_dir/
 # Symbolication related
 app.*.symbols
 
+datasets/venv
+
 # Obfuscation related
 app.*.map.json
 
