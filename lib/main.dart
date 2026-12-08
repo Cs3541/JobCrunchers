@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:job_crunchers/database/database.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AppDatabase.instance;
+  runApp(const MyApp());
   runApp(const MyApp());
 }
 
