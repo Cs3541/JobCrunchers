@@ -1,6 +1,6 @@
 import 'package:job_crunchers/models/job_model.dart';
 
-class Filter_Model{
+class FilterModel{
 
 void swapJobs(List<Job> jobList, int firstIndex, int secondIndex) {
     if (firstIndex == secondIndex) return;
@@ -39,17 +39,57 @@ void swapJobs(List<Job> jobList, int firstIndex, int secondIndex) {
 
         //Sorts the jobs in each city list based on salary in ascending or descending order
         //Checks to make sure salary and job location are not null or empty before sorting for each entry
-        for (List<Job> cityList in filteredList){
-          if (filterType == "ascending" && jobList[i].salary > jobList[j].salary && jobList[i].jobLocation == jobList[j].jobLocation && jobList[i].jobLocation != "" && jobList[j].jobLocation != "" && jobList[i].salary != 0.0 && jobList[j].salary != 0.0) {swapJobs(jobList, j, j + 1);} 
-          else if (filterType == "descending" && jobList[i].salary < jobList[j].salary && jobList[i].jobLocation == jobList[j].jobLocation && jobList[i].jobLocation != "" && jobList[j].jobLocation != "" && jobList[i].salary != 0.0 && jobList[j].salary != 0.0) {swapJobs(jobList, j, j + 1);}  
+        for (int i = 0; i < filteredList.length; i++){
+          for (int g = 0; g < filteredList[i].length - 1; g++){
+            if (filterType == "ascending" && jobList[i].salary > jobList[g].salary && jobList[i].jobLocation == jobList[g].jobLocation && jobList[i].jobLocation != "" && jobList[g].jobLocation != "" && jobList[i].salary != 0.0 && jobList[g].salary != 0.0) {swapJobs(jobList, g, g + 1);} 
+            else if (filterType == "descending" && jobList[i].salary < jobList[g].salary && jobList[i].jobLocation == jobList[g].jobLocation && jobList[i].jobLocation != "" && jobList[g].jobLocation != "" && jobList[i].salary != 0.0 && jobList[g].salary != 0.0) {swapJobs(jobList, g, g + 1);}  
+          }
         }
       }
     }
     return filteredList;
   }
 
-  
+  List<List<Job>> filterJobsByAIRisk(List<Job> jobList, String filterType){
+    List<List<Job>> filteredList = [];
+    bool countryExists = false;
+    for (int i = 0; i < jobList.length - 1; i++){
+      for (int j = i+1; j < jobList.length - 1; j++){
+        countryExists = false;
+        if (jobList[i].aiRiskScore == null){
+          i = j;
+          j++;
+        }
+        if (jobList[j].aiRiskScore == null){
+          j++;
+        }
 
+        // Check if the current job's location matches any existing country list
+        for (List<Job> countryList in filteredList){
+          if (countryList[0].country == jobList[i].country){
+            countryList.add(jobList[i]);
+            countryExists = true;
+            break;
+          }
+        }
+        // If the current job's location doesn't match any existing country list, create a new list for that country
+        if (countryExists == false){
+          filteredList.add([jobList[i]]);
+          i++;
+        }
 
- 
+        //Sorts the jobs in each country list based on salary in ascending or descending order
+        //Checks to make sure salary and job location are not null or empty before sorting for each entry
+        for (int i = 0; i < filteredList.length; i++){
+          for (int g = 0; g < filteredList[i].length - 1; g++){
+            if (filterType == "ascending" && jobList[i].aiRiskScore != null && jobList[g].aiRiskScore != null && jobList[i].aiRiskScore! > jobList[g].aiRiskScore! && jobList[i].country == jobList[g].country && jobList[i].country != "" && jobList[g].country != "" && jobList[i].aiRiskScore != 0.0 && jobList[g].aiRiskScore != 0.0) {swapJobs(jobList, g, g + 1);} 
+            else if (filterType == "descending" && jobList[i].aiRiskScore != null && jobList[g].aiRiskScore != null && jobList[i].aiRiskScore! < jobList[g].aiRiskScore! && jobList[i].country == jobList[g].country && jobList[i].country != "" && jobList[g].country != "" && jobList[i].aiRiskScore != 0.0 && jobList[g].aiRiskScore != 0.0) {swapJobs(jobList, g, g + 1);}  
+          }
+        }
+        
+      }
+    }
+    return filteredList;
+  }
+
 }

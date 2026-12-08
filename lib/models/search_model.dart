@@ -2,7 +2,7 @@ import 'package:job_crunchers/models/job_model.dart';
 
 class SearchModel {
 
-  //A search method that returns a job
+  //A search method that returns a list of jobs that match the search query based on job title. It returns null if no matches are found.
   List<Job>? searchJobTitle(List<Job> jobs, String query) {
     final normalizedQuery = query.trim().toLowerCase();
     List<Job> matchingJobs = [];
@@ -20,6 +20,7 @@ class SearchModel {
     return matchingJobs.isNotEmpty ? matchingJobs : null;
   }
   
+  //An unused search method
   List<Job> searchJobs(List<Job> jobs, String query) {
     final normalizedQuery = query.trim().toLowerCase();
     if (normalizedQuery.isEmpty) {
