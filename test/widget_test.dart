@@ -1,30 +1,78 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:job_crunchers/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets(
+    'calendar expands a day and supports multiple events',
+    (tester) async {
+      final today = DateTime.now();
+      await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      expect(find.byType(Scaffold), findsOneWidget);
+      expect(find.byIcon(Icons.calendar_month), findsOneWidget);
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('Sun'), findsOneWidget);
+      expect(find.text('${today.day}'), findsOneWidget);
+      expect(find.text('Calendar'), findsNothing);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+      final sectionRect = tester.getRect(find.byKey(const Key('homeSection')));
+      final calendarButtonRect = tester.getRect(find.byTooltip('Calendar'));
+      expect(calendarButtonRect.right, lessThanOrEqualTo(sectionRect.right));
+      expect(calendarButtonRect.top, greaterThanOrEqualTo(sectionRect.top));
+      expect(calendarButtonRect.top, lessThan(sectionRect.top + 64));
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-  });
+      await tester.tap(find.byTooltip('Calendar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Calendar'), findsOneWidget);
+      expect(find.textContaining('${today.year}'), findsOneWidget);
+
+      final todayCell = find.byKey(
+        ValueKey('calendar-day-${today.year}-${today.month}-${today.day}'),
+      );
+      await tester.ensureVisible(todayCell);
+      await tester.tap(todayCell);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('expandedDay')), findsOneWidget);
+
+      await tester.tap(find.text('Add event'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Interview');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining(': Interview'), findsOneWidget);
+
+      await tester.tap(find.text('Add event'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Follow-up call');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ListTile), findsNWidgets(2));
+      expect(find.textContaining(': Follow-up call'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      final homeToday = find.byKey(
+        ValueKey('home-day-${today.year}-${today.month}-${today.day}'),
+      );
+      await tester.tap(homeToday);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(
+          Key('expanded-home-day-${today.year}-${today.month}-${today.day}'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining(': Interview'), findsOneWidget);
+      expect(find.textContaining(': Follow-up call'), findsOneWidget);
+      expect(find.text('Add event'), findsNothing);
+      expect(find.byTooltip('Remove event'), findsNothing);
+    },
+  );
 }
