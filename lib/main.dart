@@ -19,25 +19,39 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   final CalendarEventStore _eventStore = CalendarEventStore();
   final JobSeekerProfileStore _profileStore = JobSeekerProfileStore();
+  final ValueNotifier<bool> _isDarkMode = ValueNotifier(false);
 
   @override
   void dispose() {
     _eventStore.dispose();
     _profileStore.dispose();
+    _isDarkMode.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Job Crunchers',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF315C9B)),
-        useMaterial3: true,
-      ),
-      home: HomePage(
-        eventStore: _eventStore,
-        profileStore: _profileStore,
+    return ValueListenableBuilder<bool>(
+      valueListenable: _isDarkMode,
+      builder: (context, isDarkMode, child) => MaterialApp(
+        title: 'Job Crunchers',
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF315C9B)),
+          useMaterial3: true,
+        ),
+        darkTheme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF315C9B),
+            brightness: Brightness.dark,
+          ),
+          useMaterial3: true,
+        ),
+        themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
+        home: HomePage(
+          eventStore: _eventStore,
+          profileStore: _profileStore,
+          isDarkMode: _isDarkMode,
+        ),
       ),
     );
   }
@@ -48,10 +62,12 @@ class HomePage extends StatefulWidget {
     super.key,
     required this.eventStore,
     required this.profileStore,
+    required this.isDarkMode,
   });
 
   final CalendarEventStore eventStore;
   final JobSeekerProfileStore profileStore;
+  final ValueNotifier<bool> isDarkMode;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -100,7 +116,10 @@ class _HomePageState extends State<HomePage> {
   void _openProfile() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => ProfileScreen(profileStore: widget.profileStore),
+        builder: (context) => ProfileScreen(
+          profileStore: widget.profileStore,
+          isDarkMode: widget.isDarkMode,
+        ),
       ),
     );
   }
@@ -161,7 +180,7 @@ class _HomePageState extends State<HomePage> {
                 'This week',
                 style: Theme.of(context)
                     .textTheme
-                    .titleSmall
+                    .titleMedium
                     ?.copyWith(fontWeight: FontWeight.w600),
               ),
               _calendarButton(context),
@@ -181,7 +200,7 @@ class _HomePageState extends State<HomePage> {
                     borderRadius: BorderRadius.circular(8),
                     onTap: () => _expandDay(date),
                     child: Container(
-                      height: 54,
+                      height: 64,
                       decoration: BoxDecoration(
                         color: isToday
                             ? colors.primaryContainer
@@ -200,14 +219,17 @@ class _HomePageState extends State<HomePage> {
                             left: 4,
                             child: Text(
                               '${date.day}',
-                              style: TextStyle(
-                                color: isToday
-                                    ? colors.onPrimaryContainer
-                                    : colors.onSurface,
-                                fontWeight: isToday
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    color: isToday
+                                        ? colors.onPrimaryContainer
+                                        : colors.onSurface,
+                                    fontWeight: isToday
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
                             ),
                           ),
                           Align(
@@ -216,7 +238,7 @@ class _HomePageState extends State<HomePage> {
                               padding: const EdgeInsets.only(bottom: 3),
                               child: Text(
                                 _weekdayNames[date.weekday % 7],
-                                style: Theme.of(context).textTheme.labelSmall,
+                                style: Theme.of(context).textTheme.labelMedium,
                               ),
                             ),
                           ),
@@ -328,7 +350,7 @@ class _HomePageState extends State<HomePage> {
                   duration: const Duration(milliseconds: 250),
                   curve: Curves.easeInOut,
                   width: double.infinity,
-                  height: constraints.maxHeight * (isExpanded ? 0.88 : 0.25),
+                  height: constraints.maxHeight * (isExpanded ? 0.88 : 0.30),
                   margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surfaceContainerLow,

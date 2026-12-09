@@ -3,9 +3,14 @@ import 'package:flutter/material.dart';
 import '../models/job_seeker_profile.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.profileStore});
+  const ProfileScreen({
+    super.key,
+    required this.profileStore,
+    required this.isDarkMode,
+  });
 
   final JobSeekerProfileStore profileStore;
+  final ValueNotifier<bool> isDarkMode;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -115,42 +120,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildEmptyProfile(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(
-              radius: 42,
-              backgroundColor: colors.primaryContainer,
-              child: Icon(
-                Icons.person_outline,
-                size: 44,
-                color: colors.onPrimaryContainer,
-              ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          const SizedBox(height: 32),
+          CircleAvatar(
+            radius: 42,
+            backgroundColor: colors.primaryContainer,
+            child: Icon(
+              Icons.person_outline,
+              size: 44,
+              color: colors.onPrimaryContainer,
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Build your job-seeker profile',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Add your target role, location, experience, and skills.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _startEditing,
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Create profile'),
-            ),
-          ],
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Build your job-seeker profile',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Add your target role, location, experience, and skills.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _startEditing,
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Create profile'),
+          ),
+          const SizedBox(height: 24),
+          _buildDarkModeSetting(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDarkModeSetting() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.isDarkMode,
+      builder: (context, isDarkMode, child) => Card(
+        child: SwitchListTile(
+          key: const Key('darkModeSwitch'),
+          secondary: const Icon(Icons.dark_mode_outlined),
+          title: const Text('Dark mode'),
+          subtitle: const Text('Use a dark theme throughout the app'),
+          value: isDarkMode,
+          onChanged: (enabled) => widget.isDarkMode.value = enabled,
         ),
       ),
     );
@@ -259,11 +280,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
+        const SizedBox(height: 20),
+        _buildDarkModeSetting(),
       ],
     );
   }
 
+  Widget _buildEditorSection({
+    required BuildContext context,
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: colors.primary),
+                const SizedBox(width: 10),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildEditor(BuildContext context) {
+    const fieldGap = SizedBox(height: 14);
+    const fieldBorder = OutlineInputBorder();
+
     return Form(
       key: _formKey,
       child: ListView(
@@ -271,103 +332,132 @@ class _ProfileScreenState extends State<ProfileScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            'Tell employers what you are looking for.',
-            style: Theme.of(context).textTheme.bodyLarge,
+            'Create your job-seeker profile',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Add a few details to help tailor your job search.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
           ),
           const SizedBox(height: 20),
-          TextFormField(
-            controller: _nameController,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Full name',
-              prefixIcon: Icon(Icons.person_outline),
-              border: OutlineInputBorder(),
-            ),
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter your name.'
-                : null,
+          _buildEditorSection(
+            context: context,
+            title: 'Personal details',
+            icon: Icons.person_outline,
+            children: [
+              TextFormField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Full name',
+                  prefixIcon: Icon(Icons.badge_outlined),
+                  border: fieldBorder,
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter your name.'
+                    : null,
+              ),
+              fieldGap,
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: Icon(Icons.email_outlined),
+                  border: fieldBorder,
+                ),
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  if (email.isNotEmpty &&
+                      !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                          .hasMatch(email)) {
+                    return 'Enter a valid email address.';
+                  }
+                  return null;
+                },
+              ),
+            ],
           ),
           const SizedBox(height: 16),
-          TextFormField(
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'Email',
-              prefixIcon: Icon(Icons.email_outlined),
-              border: OutlineInputBorder(),
-            ),
-            validator: (value) {
-              final email = value?.trim() ?? '';
-              if (email.isNotEmpty &&
-                  !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-                return 'Enter a valid email address.';
-              }
-              return null;
-            },
+          _buildEditorSection(
+            context: context,
+            title: 'Job preferences',
+            icon: Icons.work_outline,
+            children: [
+              TextFormField(
+                controller: _roleController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Target job title',
+                  prefixIcon: Icon(Icons.work_outline),
+                  border: fieldBorder,
+                ),
+              ),
+              fieldGap,
+              TextFormField(
+                controller: _locationController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Preferred location',
+                  prefixIcon: Icon(Icons.location_on_outlined),
+                  border: fieldBorder,
+                ),
+              ),
+              fieldGap,
+              TextFormField(
+                controller: _experienceController,
+                decoration: const InputDecoration(
+                  labelText: 'Experience',
+                  hintText: 'For example, 3 years',
+                  prefixIcon: Icon(Icons.timeline),
+                  border: fieldBorder,
+                ),
+              ),
+              fieldGap,
+              TextFormField(
+                controller: _salaryController,
+                decoration: const InputDecoration(
+                  labelText: 'Salary expectation',
+                  hintText: 'For example, \$70k-\$85k',
+                  prefixIcon: Icon(Icons.payments_outlined),
+                  border: fieldBorder,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
-          TextFormField(
-            controller: _roleController,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Target job title',
-              prefixIcon: Icon(Icons.work_outline),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _locationController,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Preferred location',
-              prefixIcon: Icon(Icons.location_on_outlined),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _experienceController,
-            decoration: const InputDecoration(
-              labelText: 'Experience',
-              hintText: 'For example, 3 years',
-              prefixIcon: Icon(Icons.timeline),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _salaryController,
-            keyboardType: TextInputType.text,
-            decoration: const InputDecoration(
-              labelText: 'Salary expectation',
-              hintText: 'For example, \$70k-\$85k',
-              prefixIcon: Icon(Icons.payments_outlined),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _skillsController,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Skills',
-              hintText: 'Separate skills with commas',
-              prefixIcon: Icon(Icons.auto_awesome_outlined),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _summaryController,
-            textCapitalization: TextCapitalization.sentences,
-            minLines: 3,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'About me',
-              alignLabelWithHint: true,
-              border: OutlineInputBorder(),
-            ),
+          _buildEditorSection(
+            context: context,
+            title: 'Skills and introduction',
+            icon: Icons.auto_awesome_outlined,
+            children: [
+              TextFormField(
+                controller: _skillsController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Skills',
+                  hintText: 'Separate skills with commas',
+                  prefixIcon: Icon(Icons.sell_outlined),
+                  border: fieldBorder,
+                ),
+              ),
+              fieldGap,
+              TextFormField(
+                controller: _summaryController,
+                textCapitalization: TextCapitalization.sentences,
+                minLines: 3,
+                maxLines: 5,
+                decoration: const InputDecoration(
+                  labelText: 'About me',
+                  hintText: 'A short introduction for employers',
+                  alignLabelWithHint: true,
+                  border: fieldBorder,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
           Row(
@@ -380,13 +470,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: FilledButton(
+                child: FilledButton.icon(
                   onPressed: _saveProfile,
-                  child: const Text('Save profile'),
+                  icon: const Icon(Icons.check),
+                  label: const Text('Save profile'),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 16),
         ],
       ),
     );
