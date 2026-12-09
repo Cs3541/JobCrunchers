@@ -1,7 +1,6 @@
-import 'package:job_crunchers/models/job_model.dart';
+import 'package:job_crunchers/models/job.dart';
 
 class SearchModel {
-
   Job? searchJobTitle(List<Job> jobs, String query) {
     final normalizedQuery = query.trim().toLowerCase();
     if (normalizedQuery.isEmpty) {
@@ -10,14 +9,15 @@ class SearchModel {
 
     for (final job in jobs) {
       final jobTitle = job.jobTitle;
-      if (jobTitle != null && jobTitle.trim().toLowerCase() == normalizedQuery) {
+      if (jobTitle != null &&
+          jobTitle.trim().toLowerCase() == normalizedQuery) {
         return job;
       }
     }
 
     return null;
   }
-  
+
   List<Job> searchJobs(List<Job> jobs, String query) {
     final normalizedQuery = query.trim().toLowerCase();
     if (normalizedQuery.isEmpty) {

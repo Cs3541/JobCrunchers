@@ -13,12 +13,12 @@ class AppDatabase {
 
   static Future<Database> _open() async {
     final dbDir = await getDatabasesPath();
-    final dbPath = join(dbDir, 'jobs.db');
+    final dbPath = join(dbDir, 'database.db');
 
     // Copy from assets only if it isn't on the device yet
     if (!await File(dbPath).exists()) {
       await Directory(dbDir).create(recursive: true);
-      final data = await rootBundle.load('assets/jobs.db');
+      final data = await rootBundle.load('assets/database.db');
       final bytes = data.buffer.asUint8List(
         data.offsetInBytes,
         data.lengthInBytes,

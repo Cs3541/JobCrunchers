@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:job_crunchers/database/database.dart';
+import 'package:job_crunchers/models/job.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,6 +60,19 @@ class MyHomePage extends StatefulWidget {
 
 class _MyHomePageState extends State<MyHomePage> {
   int _counter = 0;
+
+  // fetch all jobs
+  Future<void> _fetchJobs() async {
+    final db = await AppDatabase.instance;
+    final List<Job> jobs = await Job.fetchAllJobs();
+    print('Fetched ${jobs.length} jobs from the database.');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchJobs();
+  }
 
   void _incrementCounter() {
     setState(() {
