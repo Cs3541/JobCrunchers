@@ -19,9 +19,12 @@ void main() {
 
       final sectionRect = tester.getRect(find.byKey(const Key('homeSection')));
       final calendarButtonRect = tester.getRect(find.byTooltip('Calendar'));
+      final profileButtonRect = tester.getRect(find.byTooltip('Profile'));
       expect(calendarButtonRect.right, lessThanOrEqualTo(sectionRect.right));
       expect(calendarButtonRect.top, greaterThanOrEqualTo(sectionRect.top));
       expect(calendarButtonRect.top, lessThan(sectionRect.top + 64));
+      expect(profileButtonRect.left, lessThan(sectionRect.left));
+      expect(profileButtonRect.top, lessThan(sectionRect.top));
 
       await tester.tap(find.byTooltip('Calendar'));
       await tester.pumpAndSettle();
@@ -75,4 +78,31 @@ void main() {
       expect(find.byTooltip('Remove event'), findsNothing);
     },
   );
+
+  testWidgets('job-seeker profile can be created and reopened', (tester) async {
+    await tester.pumpWidget(const MyApp());
+
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Build your job-seeker profile'), findsOneWidget);
+
+    await tester.tap(find.text('Create profile'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'Alex Chen');
+    await tester.enterText(find.byType(TextFormField).at(2), 'Data Analyst');
+    await tester.ensureVisible(find.text('Save profile'));
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alex Chen'), findsOneWidget);
+    expect(find.text('Data Analyst'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alex Chen'), findsOneWidget);
+    expect(find.text('Data Analyst'), findsOneWidget);
+  });
 }

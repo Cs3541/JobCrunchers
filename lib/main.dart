@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'models/calendar_event_store.dart';
+import 'models/job_seeker_profile.dart';
 import 'views/calendar_page.dart';
+import 'views/profile_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -16,10 +18,12 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   final CalendarEventStore _eventStore = CalendarEventStore();
+  final JobSeekerProfileStore _profileStore = JobSeekerProfileStore();
 
   @override
   void dispose() {
     _eventStore.dispose();
+    _profileStore.dispose();
     super.dispose();
   }
 
@@ -31,15 +35,23 @@ class _MyAppState extends State<MyApp> {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF315C9B)),
         useMaterial3: true,
       ),
-      home: HomePage(eventStore: _eventStore),
+      home: HomePage(
+        eventStore: _eventStore,
+        profileStore: _profileStore,
+      ),
     );
   }
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.eventStore});
+  const HomePage({
+    super.key,
+    required this.eventStore,
+    required this.profileStore,
+  });
 
   final CalendarEventStore eventStore;
+  final JobSeekerProfileStore profileStore;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -85,6 +97,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openProfile() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => ProfileScreen(profileStore: widget.profileStore),
+      ),
+    );
+  }
+
   void _expandDay(DateTime date) {
     setState(() {
       _expandedDate = DateUtils.dateOnly(date);
@@ -102,6 +122,21 @@ class _HomePageState extends State<HomePage> {
         tooltip: 'Calendar',
         onPressed: _openCalendar,
         icon: const Icon(Icons.calendar_month),
+      ),
+    );
+  }
+
+  Widget _profileButton(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Material(
+      shape: const CircleBorder(),
+      color: colors.primaryContainer,
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        tooltip: 'Profile',
+        onPressed: _openProfile,
+        icon: const Icon(Icons.person_outline),
       ),
     );
   }
@@ -229,6 +264,8 @@ class _HomePageState extends State<HomePage> {
                 child: Text(
                   '${_weekdayNames[date.weekday % 7]}, '
                   '${date.month}/${date.day}/${date.year}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -281,31 +318,41 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
-          builder: (context, constraints) => Align(
-            alignment: Alignment.bottomCenter,
-            child: AnimatedContainer(
-              key: const Key('homeSection'),
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeInOut,
-              width: double.infinity,
-              height: constraints.maxHeight * (isExpanded ? 0.88 : 0.25),
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant,
+          builder: (context, constraints) => Stack(
+            fit: StackFit.expand,
+            children: [
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: AnimatedContainer(
+                  key: const Key('homeSection'),
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeInOut,
+                  width: double.infinity,
+                  height: constraints.maxHeight * (isExpanded ? 0.88 : 0.25),
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    transitionBuilder: (child, animation) =>
+                        ScaleTransition(scale: animation, child: child),
+                    child: isExpanded
+                        ? _buildExpandedDayView(context, _expandedDate!)
+                        : _buildWeekView(context, week, today),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(20),
               ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                transitionBuilder: (child, animation) =>
-                    ScaleTransition(scale: animation, child: child),
-                child: isExpanded
-                    ? _buildExpandedDayView(context, _expandedDate!)
-                    : _buildWeekView(context, week, today),
+              Positioned(
+                top: 8,
+                left: 8,
+                child: _profileButton(context),
               ),
-            ),
+            ],
           ),
         ),
       ),
