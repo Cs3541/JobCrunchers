@@ -1,4 +1,4 @@
-import 'package:job_crunchers/models/job_model.dart';
+import 'package:job_crunchers/models/job.dart';
 
 class SearchModel {
 
