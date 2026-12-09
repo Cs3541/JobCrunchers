@@ -40,7 +40,7 @@ datasets/venv
 
 # Obfuscation related
 app.*.map.json
-
+datasets/venv
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
