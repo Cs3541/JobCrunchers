@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:job_crunchers/database/database.dart';
 
 import 'models/auth_model.dart';
 import 'models/calendar_event_store.dart';
@@ -57,6 +59,7 @@ class _MyAppState extends State<MyApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      
       title: 'Job Crunchers',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF315C9B)),
@@ -95,7 +98,6 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   static const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
   DateTime? _expandedDate;
 
   @override
@@ -158,36 +160,6 @@ class _HomePageState extends State<HomePage> {
         tooltip: 'Calendar',
         onPressed: _openCalendar,
         icon: const Icon(Icons.calendar_month),
-      ),
-    );
-  }
-
-  Widget _profileButton(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Material(
-      shape: const CircleBorder(),
-      color: colors.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        tooltip: 'Profile',
-        onPressed: _openProfile,
-        icon: const Icon(Icons.person_outline),
-      ),
-    );
-  }
-
-  Widget _logoutButton(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Material(
-      shape: const CircleBorder(),
-      color: colors.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        tooltip: 'Log out',
-        onPressed: _confirmLogout,
-        icon: const Icon(Icons.logout),
       ),
     );
   }
@@ -382,8 +354,112 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> readUsers(Database db) async {
+  // 1. Run the query (returns a List of Maps)
+  final List<Map<String, Object?>> rows = await db.query('job_title');
+  ListView.builder(
+    itemCount: rows.length,
+    itemBuilder: (context, index) {
+      final row = rows[index];
+      return ListTile(
+        title: Text(row['name'] as String),
+        subtitle: Text(row['country'] as String? ?? ''),
+      );
+    },
+  );
+}
+
+  Widget searchBar(BuildContext context) {
+    return SizedBox(
+      width: 400,
+      child: TextField(
+        decoration: InputDecoration(
+          hintText: 'Search items',
+          prefixIcon: const Icon(Icons.search),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide.none,
+          ),
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surfaceContainer,
+        ),
+        onSubmitted: (keyword) async {
+          final db = await AppDatabase.instance;  
+          final results = await searchItems(db, keyword);
+          if (!mounted) return;
+          // Handle the search results (e.g., display them in a dialog or navigate to a results page)
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Search Results'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: results.length,
+                  itemBuilder: (context, index) {
+                    final item = results[index];
+                    return ListTile(
+                      title: Text(item['name']),
+                      subtitle: Text(item['description'] ?? ''),
+                    );
+                  },
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> searchItems(Database db, String keyword) async {
+  // Searches the 'items' table where 'name' contains the keyword
+  final List<Map<String, dynamic>> results = await db.query(
+    'items',
+    where: 'name LIKE ?',
+    whereArgs: ['%$keyword%'],
+  );
+
+  return results;
+  }
+
+  Widget endDrawerButton(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Menu',
+      onSelected: (value) {
+        switch (value) {
+          case 'profile':
+            _openProfile();
+            break;
+          case 'logout':
+            _confirmLogout();
+            break;
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: 'profile',
+          child: Text('Profile'),
+        ),
+        const PopupMenuItem(
+          value: 'logout',
+          child: Text('Log out'),
+        ),
+      ],
+      icon: const Icon(Icons.more_vert),
+    );
+  }
+
+  
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context){
     final today = DateUtils.dateOnly(DateTime.now());
     final sunday = today.subtract(Duration(days: today.weekday % 7));
     final week = List.generate(
@@ -398,6 +474,76 @@ class _HomePageState extends State<HomePage> {
           builder: (context, constraints) => Stack(
             fit: StackFit.expand,
             children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Job Crunchers',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      searchBar(context),
+                      const SizedBox(width: 200),
+                      endDrawerButton(context),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.center,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: FutureBuilder<Database>(
+                    future: AppDatabase.instance,
+                    builder: (context, dbSnapshot) {
+                      if (dbSnapshot.connectionState == ConnectionState.waiting) {
+                        return const CircularProgressIndicator();
+                      }
+
+                      if (dbSnapshot.hasError) {
+                        return Text('Database error: ${dbSnapshot.error}');
+                      }
+
+                      if (!dbSnapshot.hasData) {
+                        return const Text('Database unavailable');
+                      }
+
+                      final db = dbSnapshot.data!;
+
+                      return FutureBuilder<List<Map<String, Object?>>>(
+                        future: db.query('job_title'),
+                        builder: (context, usersSnapshot) {
+                          if (usersSnapshot.connectionState == ConnectionState.waiting) {
+                            return const CircularProgressIndicator();
+                          }
+
+                          if (!usersSnapshot.hasData) {
+                            return const Text('No users found');
+                          }
+
+                          final rows = usersSnapshot.data!;
+
+                          return ListView.builder(
+                            itemCount: rows.length,
+                            itemBuilder: (context, index) {
+                              final row = rows[index];
+                              return ListTile(
+                                title: Text(row['name'] as String),
+                                subtitle: Text(row['country'] as String? ?? ''),
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: AnimatedContainer(
@@ -423,16 +569,6 @@ class _HomePageState extends State<HomePage> {
                         : _buildWeekView(context, week, today),
                   ),
                 ),
-              ),
-              Positioned(
-                top: 8,
-                left: 8,
-                child: _profileButton(context),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: _logoutButton(context),
               ),
             ],
           ),
