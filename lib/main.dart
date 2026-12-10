@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:job_crunchers/database/database.dart';
 
 import 'models/auth_model.dart';
 import 'models/calendar_event_store.dart';
@@ -96,7 +98,6 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   static const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
   DateTime? _expandedDate;
 
   @override
@@ -383,6 +384,66 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget searchBar(BuildContext context) {
+    return SizedBox(
+      width: 200,
+      child: TextField(
+        decoration: InputDecoration(
+          hintText: 'Search items',
+          prefixIcon: const Icon(Icons.search),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide.none,
+          ),
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surfaceVariant,
+        ),
+        onSubmitted: (keyword) async {
+          final db = await AppDatabase.instance;
+          final results = await searchItems(db, keyword);
+          // Handle the search results (e.g., display them in a dialog or navigate to a results page)
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Search Results'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: results.length,
+                  itemBuilder: (context, index) {
+                    final item = results[index];
+                    return ListTile(
+                      title: Text(item['name']),
+                      subtitle: Text(item['description'] ?? ''),
+                    );
+                  },
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> searchItems(Database db, String keyword) async {
+  // Searches the 'items' table where 'name' contains the keyword
+  final List<Map<String, dynamic>> results = await db.query(
+    'items',
+    where: 'name LIKE ?',
+    whereArgs: ['%$keyword%'],
+  );
+
+  return results;
+  }
+
   Widget endDrawerButton(BuildContext context) {
     return PopupMenuButton<String>(
       tooltip: 'Menu',
@@ -464,6 +525,8 @@ class _HomePageState extends State<HomePage> {
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ),
+                      searchBar(context),
+                      const SizedBox(width: 8),
                       endDrawerButton(context),
                       const SizedBox(width: 8),
                     ],
