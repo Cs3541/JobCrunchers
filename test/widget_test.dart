@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:job_crunchers/main.dart';
 import 'package:job_crunchers/models/auth_model.dart';
@@ -37,15 +36,7 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
   await tester.tap(target);
   await tester.pump();
-
-  if (find.byType(JobBrowser).evaluate().isEmpty) {
-    await tester.pumpAndSettle();
-  } else {
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 550));
-    await tester.pump();
-    await tester.pump();
-  }
+  await tester.pumpAndSettle();
 }
 
 Future<void> _fill(
@@ -59,35 +50,6 @@ Future<void> _fill(
     await tester.enterText(field, entries[i]);
     await tester.pump();
   }
-}
-
-// Sample dataset for testing the job browser.
-void _jobs(WidgetTester tester) {
-  rootBundle.evict('lib/Future of Jobs AI Dataset.csv');
-
-  final messenger = tester.binding.defaultBinaryMessenger;
-
-  messenger.setMockMessageHandler('flutter/assets', (message) async {
-    final key = utf8.decode(
-      message!.buffer.asUint8List(
-        message.offsetInBytes,
-        message.lengthInBytes,
-      ),
-    );
-
-    if (!key.endsWith('Dataset.csv')) {
-      return tester.binding.defaultBinaryMessenger.delegate.send(
-        'flutter/assets',
-        message,
-      );
-    }
-
-    return ByteData.sublistView(
-      utf8.encode(
-        'header\nDeveloper,USA,Junior,BS,2026,80000,0.25,Python,1,1,1,1,Low Risk\nTester,Canada,Senior,MS,2026,100000,0.75,Java,1,1,1,1,High Risk',
-      ),
-    );
-  });
 }
 
 void main() {
@@ -199,30 +161,19 @@ void main() {
   );
 
   testWidgets(
-    'guest can browse without creating an account',
+    'guest can enter without creating an account',
     (tester) async {
-      _jobs(tester);
-
       final store = _Store();
 
       await tester.pumpWidget(MyApp(auth: store.model));
 
       expect(find.text('Welcome back'), findsOneWidget);
-      expect(find.byType(JobBrowser), findsNothing);
+      expect(find.byTooltip('Log out'), findsNothing);
 
       await _tap(tester, 'Login as Guest');
 
-      expect(find.text('JobCrunchers'), findsOneWidget);
-
-      expect(
-        find.text('Find work for the future'),
-        findsOneWidget,
-      );
-
-      expect(
-        find.text('Search job title or skill'),
-        findsOneWidget,
-      );
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.byTooltip('Log out'), findsOneWidget);
 
       expect(store.value, isNull);
     },
@@ -231,8 +182,6 @@ void main() {
   testWidgets(
     'create account, restart and sign in with both answers',
     (tester) async {
-      _jobs(tester);
-
       final store = _Store();
 
       await tester.pumpWidget(MyApp(auth: store.model));
@@ -249,7 +198,7 @@ void main() {
 
       await _tap(tester, 'Sign up');
 
-      expect(find.byType(JobBrowser), findsOneWidget);
+      expect(find.byTooltip('Log out'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
 
@@ -266,7 +215,7 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.byType(JobBrowser), findsNothing);
+      expect(find.byTooltip('Log out'), findsNothing);
 
       await _fill(tester, ['Oak Grove', 'wrong']);
 
@@ -277,18 +226,13 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.byType(JobBrowser), findsNothing);
+      expect(find.byTooltip('Log out'), findsNothing);
 
       await _fill(tester, ['Oak Grove', 'Sparrow']);
 
       await _tap(tester, 'Verify answers');
 
-      expect(find.byType(JobBrowser), findsOneWidget);
-
-      expect(
-        find.text('Find work for the future'),
-        findsOneWidget,
-      );
+      expect(find.byTooltip('Log out'), findsOneWidget);
     },
   );
 
@@ -303,8 +247,6 @@ void main() {
       final store = _Store();
 
       await store.register();
-
-      _jobs(tester);
 
       await tester.pumpWidget(MyApp(auth: store.model));
 
@@ -328,101 +270,9 @@ void main() {
   );
 
   testWidgets(
-    'job filters and salary results survive opening the calendar',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1280, 1120);
-
-      addTearDown(tester.view.reset);
-
-      _jobs(tester);
-
-      await tester.pumpWidget(const MyApp());
-
-      await _tap(tester, 'Login as Guest');
-
-      await tester.pumpAndSettle();
-
-      expect(find.text('2 roles'), findsWidgets);
-
-      await tester.enterText(
-        find.byType(TextField),
-        'Python',
-      );
-
-      await tester.pumpAndSettle();
-
-      expect(find.text('1 roles'), findsOneWidget);
-      expect(find.text(r'$80.0K'), findsOneWidget);
-      expect(find.text('25%'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Calendar'));
-      await tester.pumpAndSettle();
-
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      expect(find.text('Python'), findsWidgets);
-      expect(find.text(r'$80.0K'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Clear search'));
-      await tester.pumpAndSettle();
-
-      expect(find.text(r'$90.0K'), findsOneWidget);
-
-      await tester.tap(find.text('All countries').last);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Canada').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text(r'$100.0K'), findsOneWidget);
-
-      await tester.tap(find.text('All risk levels').last);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Low Risk').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('0 roles'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'compact and landscape sizes keep profile and calendar',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-
-      addTearDown(tester.view.reset);
-
-      tester.view.physicalSize = const Size(320, 568);
-
-      _jobs(tester);
-
-      await tester.pumpWidget(const MyApp());
-
-      await _tap(tester, 'Login as Guest');
-
-      await tester.pumpAndSettle();
-
-      expect(find.text('This week'), findsOneWidget);
-
-      tester.view.physicalSize = const Size(568, 320);
-
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Calendar'), findsOneWidget);
-      expect(find.byTooltip('Profile'), findsOneWidget);
-      expect(find.byType(JobBrowser), findsOneWidget);
-    },
-  );
-
-  testWidgets(
     'calendar expands a day and supports multiple events',
     (tester) async {
       final today = DateTime.now();
-
-      _jobs(tester);
 
       await tester.pumpWidget(const MyApp());
 
@@ -471,7 +321,7 @@ void main() {
 
       expect(
         profileButtonRect.left,
-        lessThan(sectionRect.left),
+        lessThan(calendarButtonRect.left),
       );
 
       expect(
@@ -595,8 +445,6 @@ void main() {
   testWidgets(
     'job-seeker profile can be created and reopened',
     (tester) async {
-      _jobs(tester);
-
       await tester.pumpWidget(const MyApp());
 
       await _tap(tester, 'Login as Guest');
@@ -651,6 +499,74 @@ void main() {
 
       expect(find.text('Alex Chen'), findsOneWidget);
       expect(find.text('Data Analyst'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'logout asks first, returns to login and clears session data',
+    (tester) async {
+      await tester.pumpWidget(const MyApp());
+
+      await _tap(tester, 'Login as Guest');
+      await tester.pumpAndSettle();
+
+      // Save a profile so we can check it is cleared on logout.
+      await tester.tap(find.byTooltip('Profile'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Create profile'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'Alex Chen');
+      await tester.enterText(find.byType(TextFormField).at(2), 'Data Analyst');
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Save profile'),
+        180,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      await tester.ensureVisible(find.text('Save profile'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save profile'));
+      await tester.pumpAndSettle();
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Cancel keeps the user signed in.
+      await tester.tap(find.byTooltip('Log out'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log out?'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Log out'), findsOneWidget);
+
+      // Confirming returns to the login screen.
+      await tester.tap(find.byTooltip('Log out'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.byTooltip('Log out'), findsNothing);
+
+      // The next session starts with an empty profile.
+      await _tap(tester, 'Login as Guest');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Profile'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Build your job-seeker profile'), findsOneWidget);
     },
   );
 }
