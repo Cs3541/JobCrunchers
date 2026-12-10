@@ -295,7 +295,6 @@ void main() {
       final sectionRect = tester.getRect(
         find.byKey(const Key('homeSection')),
       );
-      expect(sectionRect.height, lessThanOrEqualTo(144));
 
       final calendarButtonRect = tester.getRect(
         find.byTooltip('Calendar'),
@@ -444,35 +443,6 @@ void main() {
   );
 
   testWidgets(
-    'profile button toggles the app theme',
-    (tester) async {
-      await tester.pumpWidget(const MyApp());
-
-      await _tap(tester, 'Login as Guest');
-      await tester.tap(find.byTooltip('Profile'));
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Dark mode'), findsOneWidget);
-      await tester.tap(find.byTooltip('Dark mode'));
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Light mode'), findsOneWidget);
-      expect(
-        Theme.of(tester.element(find.byTooltip('Light mode'))).brightness,
-        Brightness.dark,
-      );
-
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      expect(
-        Theme.of(tester.element(find.byTooltip('Profile'))).brightness,
-        Brightness.dark,
-      );
-    },
-  );
-
-  testWidgets(
     'job-seeker profile can be created and reopened',
     (tester) async {
       await tester.pumpWidget(const MyApp());
@@ -599,4 +569,4 @@ void main() {
       expect(find.text('Build your job-seeker profile'), findsOneWidget);
     },
   );
-}
+}

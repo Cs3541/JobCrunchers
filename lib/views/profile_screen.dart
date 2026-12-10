@@ -3,16 +3,9 @@ import 'package:flutter/material.dart';
 import '../models/job_seeker_profile.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({
-    super.key,
-    required this.profileStore,
-    required this.isDarkMode,
-    required this.onDarkModeChanged,
-  });
+  const ProfileScreen({super.key, required this.profileStore});
 
   final JobSeekerProfileStore profileStore;
-  final bool isDarkMode;
-  final ValueChanged<bool> onDarkModeChanged;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -30,12 +23,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _summaryController;
 
   bool _isEditing = false;
-  late bool _isDarkMode;
 
   @override
   void initState() {
     super.initState();
-    _isDarkMode = widget.isDarkMode;
     final profile = widget.profileStore.profile;
     _nameController = TextEditingController(text: profile.fullName);
     _emailController = TextEditingController(text: profile.email);
@@ -84,12 +75,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _cancelEditing() {
     _loadSavedProfile();
     setState(() => _isEditing = false);
-  }
-
-  void _toggleDarkMode() {
-    final isDarkMode = !_isDarkMode;
-    widget.onDarkModeChanged(isDarkMode);
-    setState(() => _isDarkMode = isDarkMode);
   }
 
   void _saveProfile() {
@@ -413,13 +398,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(
         title: const Text('My Profile'),
         actions: [
-          IconButton(
-            tooltip: _isDarkMode ? 'Light mode' : 'Dark mode',
-            onPressed: _toggleDarkMode,
-            icon: Icon(
-              _isDarkMode ? Icons.light_mode : Icons.dark_mode,
-            ),
-          ),
           if (!_isEditing && !widget.profileStore.profile.isEmpty)
             IconButton(
               tooltip: 'Edit profile',
