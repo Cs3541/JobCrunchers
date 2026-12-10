@@ -164,36 +164,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _profileButton(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Material(
-      shape: const CircleBorder(),
-      color: colors.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        tooltip: 'Profile',
-        onPressed: _openProfile,
-        icon: const Icon(Icons.person_outline),
-      ),
-    );
-  }
-
-  Widget _logoutButton(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Material(
-      shape: const CircleBorder(),
-      color: colors.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        tooltip: 'Log out',
-        onPressed: _confirmLogout,
-        icon: const Icon(Icons.logout),
-      ),
-    );
-  }
-
   Future<void> _confirmLogout() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -384,9 +354,24 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> readUsers(Database db) async {
+  // 1. Run the query (returns a List of Maps)
+  final List<Map<String, Object?>> rows = await db.query('job_title');
+  ListView.builder(
+    itemCount: rows.length,
+    itemBuilder: (context, index) {
+      final row = rows[index];
+      return ListTile(
+        title: Text(row['name'] as String),
+        subtitle: Text(row['country'] as String? ?? ''),
+      );
+    },
+  );
+}
+
   Widget searchBar(BuildContext context) {
     return SizedBox(
-      width: 200,
+      width: 400,
       child: TextField(
         decoration: InputDecoration(
           hintText: 'Search items',
@@ -396,11 +381,12 @@ class _HomePageState extends State<HomePage> {
             borderSide: BorderSide.none,
           ),
           filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceVariant,
+          fillColor: Theme.of(context).colorScheme.surfaceContainer,
         ),
         onSubmitted: (keyword) async {
-          final db = await AppDatabase.instance;
+          final db = await AppDatabase.instance;  
           final results = await searchItems(db, keyword);
+          if (!mounted) return;
           // Handle the search results (e.g., display them in a dialog or navigate to a results page)
           showDialog(
             context: context,
@@ -471,8 +457,9 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context){
     final today = DateUtils.dateOnly(DateTime.now());
     final sunday = today.subtract(Duration(days: today.weekday % 7));
     final week = List.generate(
@@ -487,6 +474,76 @@ class _HomePageState extends State<HomePage> {
           builder: (context, constraints) => Stack(
             fit: StackFit.expand,
             children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Job Crunchers',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      searchBar(context),
+                      const SizedBox(width: 200),
+                      endDrawerButton(context),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.center,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: FutureBuilder<Database>(
+                    future: AppDatabase.instance,
+                    builder: (context, dbSnapshot) {
+                      if (dbSnapshot.connectionState == ConnectionState.waiting) {
+                        return const CircularProgressIndicator();
+                      }
+
+                      if (dbSnapshot.hasError) {
+                        return Text('Database error: ${dbSnapshot.error}');
+                      }
+
+                      if (!dbSnapshot.hasData) {
+                        return const Text('Database unavailable');
+                      }
+
+                      final db = dbSnapshot.data!;
+
+                      return FutureBuilder<List<Map<String, Object?>>>(
+                        future: db.query('job_title'),
+                        builder: (context, usersSnapshot) {
+                          if (usersSnapshot.connectionState == ConnectionState.waiting) {
+                            return const CircularProgressIndicator();
+                          }
+
+                          if (!usersSnapshot.hasData) {
+                            return const Text('No users found');
+                          }
+
+                          final rows = usersSnapshot.data!;
+
+                          return ListView.builder(
+                            itemCount: rows.length,
+                            itemBuilder: (context, index) {
+                              final row = rows[index];
+                              return ListTile(
+                                title: Text(row['name'] as String),
+                                subtitle: Text(row['country'] as String? ?? ''),
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: AnimatedContainer(
@@ -510,26 +567,6 @@ class _HomePageState extends State<HomePage> {
                     child: isExpanded
                         ? _buildExpandedDayView(context, _expandedDate!)
                         : _buildWeekView(context, week, today),
-                  ),
-                ),
-              ),
-              Align(
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Job Crunchers',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                      searchBar(context),
-                      const SizedBox(width: 8),
-                      endDrawerButton(context),
-                      const SizedBox(width: 8),
-                    ],
                   ),
                 ),
               ),
