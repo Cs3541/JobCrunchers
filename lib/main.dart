@@ -57,6 +57,7 @@ class _MyAppState extends State<MyApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      
       title: 'Job Crunchers',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF315C9B)),
@@ -382,6 +383,33 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget endDrawerButton(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Menu',
+      onSelected: (value) {
+        switch (value) {
+          case 'profile':
+            _openProfile();
+            break;
+          case 'logout':
+            _confirmLogout();
+            break;
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: 'profile',
+          child: Text('Profile'),
+        ),
+        const PopupMenuItem(
+          value: 'logout',
+          child: Text('Log out'),
+        ),
+      ],
+      icon: const Icon(Icons.more_vert),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -424,15 +452,23 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-              Positioned(
-                top: 8,
-                left: 8,
-                child: _profileButton(context),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: _logoutButton(context),
+              Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Job Crunchers',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      endDrawerButton(context),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
