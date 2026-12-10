@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:job_crunchers/database/database.dart';
 
 import 'models/auth_model.dart';
 import 'models/calendar_event_store.dart';
@@ -57,6 +59,7 @@ class _MyAppState extends State<MyApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      
       title: 'Job Crunchers',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
