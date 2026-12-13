@@ -3,9 +3,14 @@ import 'package:flutter/material.dart';
 import '../models/job_seeker_profile.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.profileStore});
+  const ProfileScreen({
+    super.key,
+    required this.profileStore,
+    required this.onToggleDarkMode,
+  });
 
   final JobSeekerProfileStore profileStore;
+  final VoidCallback onToggleDarkMode;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -35,9 +40,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       text: profile.preferredLocation,
     );
     _experienceController = TextEditingController(text: profile.experience);
-    _salaryController = TextEditingController(
-      text: profile.salaryExpectation,
-    );
+    _salaryController = TextEditingController(text: profile.salaryExpectation);
     _skillsController = TextEditingController(text: profile.skills);
     _summaryController = TextEditingController(text: profile.summary);
   }
@@ -95,9 +98,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
     setState(() => _isEditing = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Profile saved.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Profile saved.')));
   }
 
   String _initials(String name) {
@@ -140,9 +142,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Text(
               'Add your target role, location, experience, and skills.',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: colors.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
@@ -173,14 +174,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 CircleAvatar(
                   radius: 34,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.primaryContainer,
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer,
                   child: Text(
                     _initials(profile.fullName),
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: Theme.of(context).colorScheme.onPrimaryContainer,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -207,10 +209,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        Text(
-          'Job preferences',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        Text('Job preferences', style: Theme.of(context).textTheme.titleLarge),
         Card(
           child: Column(
             children: [
@@ -404,6 +403,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: _startEditing,
               icon: const Icon(Icons.edit_outlined),
             ),
+          IconButton(
+            tooltip: Theme.of(context).brightness == Brightness.dark
+                ? 'Switch to light mode'
+                : 'Switch to dark mode',
+            onPressed: widget.onToggleDarkMode,
+            icon: Icon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
+          ),
         ],
       ),
       body: AnimatedSwitcher(

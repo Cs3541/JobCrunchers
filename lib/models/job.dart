@@ -114,7 +114,8 @@ class Job {
     final db = await AppDatabase.instance;
     final List<Map<String, Object?>> maps = await db.query(
       'future_jobs',
-      where: 'experience_level = ?',
+      // The database stores 'Entry', 'Mid', 'Senior'; enum names are lowercase.
+      where: 'experience_level = ? COLLATE NOCASE',
       whereArgs: [level.name],
     );
     return List.generate(maps.length, (i) {
@@ -122,12 +123,12 @@ class Job {
     });
   }
 
-  static Future<List<Job>> getJobsByCity(String city) async {
+  static Future<List<Job>> getJobsByCountry(String country) async {
     final db = await AppDatabase.instance;
     final List<Map<String, Object?>> maps = await db.query(
       'future_jobs',
-      where: 'city = ?',
-      whereArgs: [city],
+      where: 'country = ?',
+      whereArgs: [country],
     );
     return List.generate(maps.length, (i) {
       return Job.fromMap(maps[i]);
