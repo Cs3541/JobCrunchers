@@ -42,6 +42,7 @@ dependencies:
   # SharedPreferencesAsync requires shared_preferences 2.3.0 or newer.
   shared_preferences: ^2.3.0
   cryptography: ^2.7.0
+  sqflite_common_ffi: ^2.4.8
 
 dev_dependencies:
   flutter_test:

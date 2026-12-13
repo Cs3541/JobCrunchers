@@ -13,8 +13,7 @@ class _Store {
     write: (data) async {
       value = data;
     },
-    hash: (text, salt) async =>
-        base64Encode(utf8.encode('$salt:$text')),
+    hash: (text, salt) async => base64Encode(utf8.encode('$salt:$text')),
   );
 
   Future<String> register({
@@ -39,10 +38,7 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _fill(
-  WidgetTester tester,
-  List<String> entries,
-) async {
+Future<void> _fill(WidgetTester tester, List<String> entries) async {
   for (var i = 0; i < entries.length; i++) {
     final field = find.byType(TextField).at(i);
 
@@ -53,45 +49,31 @@ Future<void> _fill(
 }
 
 void main() {
-  test(
-    'password and answers are stored as salted hashes',
-    () async {
-      String? data;
+  test('password and answers are stored as salted hashes', () async {
+    String? data;
 
-      final auth = AuthModel(
-        read: () async => data,
-        write: (value) async {
-          data = value;
-        },
-      );
+    final auth = AuthModel(
+      read: () async => data,
+      write: (value) async {
+        data = value;
+      },
+    );
 
-      await auth.signUp(
-        username: 'linda',
-        email: 'linda@example.com',
-        password: 'unique-demo-pass',
-        answers: ['Red Oak', 'Bunny'],
-      );
+    await auth.signUp(
+      username: 'linda',
+      email: 'linda@example.com',
+      password: 'unique-demo-pass',
+      answers: ['Red Oak', 'Bunny'],
+    );
 
-      for (final secret in [
-        'unique-demo-pass',
-        'red oak',
-        'bunny',
-      ]) {
-        expect(data!.toLowerCase(), isNot(contains(secret)));
-      }
+    for (final secret in ['unique-demo-pass', 'red oak', 'bunny']) {
+      expect(data!.toLowerCase(), isNot(contains(secret)));
+    }
 
-      final challenge = await auth.login(
-        'linda',
-        'unique-demo-pass',
-      );
+    final challenge = await auth.login('linda', 'unique-demo-pass');
 
-      expect(
-        await auth.verify(challenge, ['red oak', 'bunny']),
-        'linda',
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
+    expect(await auth.verify(challenge, ['red oak', 'bunny']), 'linda');
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test(
     'duplicate emails, usernames and missing answers are rejected',
@@ -100,10 +82,7 @@ void main() {
 
       final denied = throwsA(isA<AuthError>());
 
-      await expectLater(
-        store.register(answers: ['oak grove', ' ']),
-        denied,
-      );
+      await expectLater(store.register(answers: ['oak grove', ' ']), denied);
 
       expect(store.value, isNull);
 
@@ -121,452 +100,424 @@ void main() {
     },
   );
 
-  test(
-    'password and both answers are required on subsequent logins',
-    () async {
-      final store = _Store();
+  test('password and both answers are required on subsequent logins', () async {
+    final store = _Store();
 
-      await store.register();
+    await store.register();
 
-      final denied = throwsA(isA<AuthError>());
+    final denied = throwsA(isA<AuthError>());
 
-      await expectLater(
-        store.model.login('alex', 'bad password'),
-        denied,
-      );
+    await expectLater(store.model.login('alex', 'bad password'), denied);
 
-      final challenge = await store.model.login(
-        ' A@example.com ',
-        'example-pass',
-      );
+    final challenge = await store.model.login(
+      ' A@example.com ',
+      'example-pass',
+    );
 
-      await expectLater(
-        store.model.verify(challenge, ['wrong', 'sparrow']),
-        denied,
-      );
+    await expectLater(
+      store.model.verify(challenge, ['wrong', 'sparrow']),
+      denied,
+    );
 
-      await expectLater(
-        store.model.verify(challenge, ['Oak Grove', 'wrong']),
-        denied,
-      );
+    await expectLater(
+      store.model.verify(challenge, ['Oak Grove', 'wrong']),
+      denied,
+    );
 
-      expect(
-        await store.model.verify(
-          challenge,
-          ['  OAK    grove ', 'Sparrow'],
-        ),
-        'alex',
-      );
-    },
-  );
+    expect(
+      await store.model.verify(challenge, ['  OAK    grove ', 'Sparrow']),
+      'alex',
+    );
+  });
 
-  testWidgets(
-    'guest can enter without creating an account',
-    (tester) async {
-      final store = _Store();
+  testWidgets('guest can enter without creating an account', (tester) async {
+    final store = _Store();
 
-      await tester.pumpWidget(MyApp(auth: store.model));
+    await tester.pumpWidget(MyApp(auth: store.model));
 
-      expect(find.text('Welcome back'), findsOneWidget);
-      expect(find.byTooltip('Log out'), findsNothing);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byTooltip('Log out'), findsNothing);
 
-      await _tap(tester, 'Login as Guest');
+    await _tap(tester, 'Login as Guest');
 
-      expect(find.text('This week'), findsOneWidget);
-      expect(find.byTooltip('Log out'), findsOneWidget);
+    expect(find.text('This week'), findsOneWidget);
+    expect(find.byTooltip('Log out'), findsOneWidget);
 
-      expect(store.value, isNull);
-    },
-  );
+    expect(store.value, isNull);
+  });
 
-  testWidgets(
-    'create account, restart and sign in with both answers',
-    (tester) async {
-      final store = _Store();
+  testWidgets('home header fits on a phone-sized screen', (tester) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(MyApp(auth: store.model));
+    await tester.pumpWidget(const MyApp());
+    await _tap(tester, 'Login as Guest');
 
-      await _tap(tester, 'Sign up');
+    final searchRect = tester.getRect(find.byType(TextField));
+    final jobListRect = tester.getRect(find.byKey(const Key('homeJobList')));
+    expect(searchRect.right, lessThanOrEqualTo(393));
+    expect(searchRect.bottom, lessThanOrEqualTo(jobListRect.top));
+    expect(tester.takeException(), isNull);
+  });
 
-      await _fill(tester, [
-        'alex',
-        'a@example.com',
-        'example-pass',
-        'Oak Grove',
-        'Sparrow',
-      ]);
+  testWidgets('create account, restart and sign in with both answers', (
+    tester,
+  ) async {
+    final store = _Store();
 
-      await _tap(tester, 'Sign up');
+    await tester.pumpWidget(MyApp(auth: store.model));
 
-      expect(find.byTooltip('Log out'), findsOneWidget);
+    await _tap(tester, 'Sign up');
 
-      await tester.pumpWidget(const SizedBox.shrink());
+    await _fill(tester, [
+      'alex',
+      'a@example.com',
+      'example-pass',
+      'Oak Grove',
+      'Sparrow',
+    ]);
 
-      await tester.pumpWidget(MyApp(auth: store.model));
+    await _tap(tester, 'Sign up');
 
-      await tester.pumpAndSettle();
+    expect(find.byTooltip('Log out'), findsOneWidget);
 
-      await _fill(tester, ['alex', 'example-pass']);
+    await tester.pumpWidget(const SizedBox.shrink());
 
-      await _tap(tester, 'Login');
+    await tester.pumpWidget(MyApp(auth: store.model));
 
-      expect(
-        find.text('Security questions'),
-        findsOneWidget,
-      );
+    await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Log out'), findsNothing);
+    await _fill(tester, ['alex', 'example-pass']);
 
-      await _fill(tester, ['Oak Grove', 'wrong']);
+    await _tap(tester, 'Login');
 
-      await _tap(tester, 'Verify answers');
+    expect(find.text('Security questions'), findsOneWidget);
 
-      expect(
-        find.text('Check both answers and try again.'),
-        findsOneWidget,
-      );
+    expect(find.byTooltip('Log out'), findsNothing);
 
-      expect(find.byTooltip('Log out'), findsNothing);
+    await _fill(tester, ['Oak Grove', 'wrong']);
 
-      await _fill(tester, ['Oak Grove', 'Sparrow']);
+    await _tap(tester, 'Verify answers');
 
-      await _tap(tester, 'Verify answers');
+    expect(find.text('Check both answers and try again.'), findsOneWidget);
 
-      expect(find.byTooltip('Log out'), findsOneWidget);
-    },
-  );
+    expect(find.byTooltip('Log out'), findsNothing);
 
-  testWidgets(
-    'small screens can scroll and cancel an in-progress login',
-    (tester) async {
-      tester.view.physicalSize = const Size(320, 568);
-      tester.view.devicePixelRatio = 1;
+    await _fill(tester, ['Oak Grove', 'Sparrow']);
 
-      addTearDown(tester.view.reset);
+    await _tap(tester, 'Verify answers');
 
-      final store = _Store();
+    expect(find.byTooltip('Log out'), findsOneWidget);
+  });
 
-      await store.register();
+  testWidgets('small screens can scroll and cancel an in-progress login', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
 
-      await tester.pumpWidget(MyApp(auth: store.model));
+    addTearDown(tester.view.reset);
 
-      await _tap(tester, 'Sign up');
-      await _tap(tester, 'Login');
+    final store = _Store();
 
-      await _fill(tester, ['alex', 'example-pass']);
+    await store.register();
 
-      await _tap(tester, 'Login');
-      await _tap(tester, 'Back to login');
+    await tester.pumpWidget(MyApp(auth: store.model));
 
-      expect(find.text('Welcome back'), findsOneWidget);
+    await _tap(tester, 'Sign up');
+    await _tap(tester, 'Login');
 
-      expect(
-        tester.widget<TextField>(
-          find.byType(TextField).last,
-        ).controller!.text,
-        isEmpty,
-      );
-    },
-  );
+    await _fill(tester, ['alex', 'example-pass']);
 
-  testWidgets(
-    'calendar expands a day and supports multiple events',
-    (tester) async {
-      final today = DateTime.now();
+    await _tap(tester, 'Login');
+    await _tap(tester, 'Back to login');
 
-      await tester.pumpWidget(const MyApp());
+    expect(find.text('Welcome back'), findsOneWidget);
 
-      await _tap(tester, 'Login as Guest');
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      isEmpty,
+    );
+  });
 
-      await tester.pumpAndSettle();
+  testWidgets('calendar expands a day and supports multiple events', (
+    tester,
+  ) async {
+    final today = DateTime.now();
 
-      expect(find.byType(Scaffold), findsOneWidget);
+    await tester.pumpWidget(const MyApp());
 
-      expect(
-        find.byIcon(Icons.calendar_month),
-        findsOneWidget,
-      );
+    await _tap(tester, 'Login as Guest');
 
-      expect(find.text('This week'), findsOneWidget);
-      expect(find.text('Sun'), findsOneWidget);
-      expect(find.text('${today.day}'), findsOneWidget);
-      expect(find.text('Calendar'), findsNothing);
+    await tester.pumpAndSettle();
 
-      final sectionRect = tester.getRect(
-        find.byKey(const Key('homeSection')),
-      );
+    expect(find.byType(Scaffold), findsOneWidget);
 
-      final calendarButtonRect = tester.getRect(
-        find.byTooltip('Calendar'),
-      );
+    expect(find.byIcon(Icons.calendar_month), findsOneWidget);
 
-      final profileButtonRect = tester.getRect(
-        find.byTooltip('Profile'),
-      );
+    expect(find.text('This week'), findsOneWidget);
+    expect(find.text('Sun'), findsOneWidget);
+    expect(find.text('${today.day}'), findsOneWidget);
+    expect(find.text('Calendar'), findsNothing);
 
-      expect(
-        calendarButtonRect.right,
-        lessThanOrEqualTo(sectionRect.right),
-      );
+    final sectionRect = tester.getRect(find.byKey(const Key('homeSection')));
+    final firstWeekDayRect = tester.getRect(
+      find.byKey(
+        ValueKey('home-day-${today.year}-${today.month}-${today.day}'),
+      ),
+    );
 
-      expect(
-        calendarButtonRect.top,
-        greaterThanOrEqualTo(sectionRect.top),
-      );
+    expect(sectionRect.bottom - firstWeekDayRect.bottom, lessThanOrEqualTo(32));
 
-      expect(
-        calendarButtonRect.top,
-        lessThan(sectionRect.top + 64),
-      );
+    final calendarButtonRect = tester.getRect(find.byTooltip('Calendar'));
 
-      expect(
-        profileButtonRect.left,
-        lessThan(calendarButtonRect.left),
-      );
+    final profileButtonRect = tester.getRect(find.byTooltip('Profile'));
 
-      expect(
-        profileButtonRect.top,
-        lessThan(sectionRect.top),
-      );
+    expect(calendarButtonRect.right, lessThanOrEqualTo(sectionRect.right));
 
-      await tester.tap(find.byTooltip('Calendar'));
+    expect(calendarButtonRect.top, greaterThanOrEqualTo(sectionRect.top));
 
-      await tester.pumpAndSettle();
+    expect(calendarButtonRect.top, lessThan(sectionRect.top + 64));
 
-      expect(find.text('Calendar'), findsOneWidget);
+    expect(profileButtonRect.left, lessThan(calendarButtonRect.left));
 
-      expect(
-        find.textContaining('${today.year}'),
-        findsOneWidget,
-      );
+    expect(profileButtonRect.top, lessThan(sectionRect.top));
 
-      final todayCell = find.byKey(
-        ValueKey(
-          'calendar-day-${today.year}-${today.month}-${today.day}',
-        ),
-      );
+    await tester.tap(find.byTooltip('Calendar'));
 
-      await tester.scrollUntilVisible(
-        todayCell,
-        150,
-        scrollable: find.descendant(
-          of: find.byType(GridView),
-          matching: find.byType(Scrollable),
-        ),
-      );
+    await tester.pumpAndSettle();
 
-      await tester.ensureVisible(todayCell);
-      await tester.tap(todayCell);
-      await tester.pumpAndSettle();
+    expect(find.text('Calendar'), findsOneWidget);
 
-      expect(
-        find.byKey(const Key('expandedDay')),
-        findsOneWidget,
-      );
+    expect(find.textContaining('${today.year}'), findsOneWidget);
 
-      await tester.tap(find.text('Add event'));
-      await tester.pumpAndSettle();
+    final todayCell = find.byKey(
+      ValueKey('calendar-day-${today.year}-${today.month}-${today.day}'),
+    );
 
-      await tester.enterText(
-        find.byType(TextField),
-        'Interview',
-      );
+    await tester.scrollUntilVisible(
+      todayCell,
+      150,
+      scrollable: find.descendant(
+        of: find.byType(GridView),
+        matching: find.byType(Scrollable),
+      ),
+    );
 
-      await tester.pump();
+    await tester.ensureVisible(todayCell);
+    await tester.tap(todayCell);
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expandedDay')), findsOneWidget);
 
-      expect(
-        find.textContaining(': Interview'),
-        findsOneWidget,
-      );
+    await tester.tap(find.text('Add event'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Add event'));
-      await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Interview');
 
-      await tester.enterText(
-        find.byType(TextField),
-        'Follow-up call',
-      );
+    await tester.pump();
 
-      await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+    expect(find.textContaining(': Interview'), findsOneWidget);
 
-      expect(find.byType(ListTile), findsNWidgets(2));
+    await tester.tap(find.text('Add event'));
+    await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining(': Follow-up call'),
-        findsOneWidget,
-      );
+    await tester.enterText(find.byType(TextField), 'Follow-up call');
 
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+    await tester.pump();
 
-      final homeToday = find.byKey(
-        ValueKey(
-          'home-day-${today.year}-${today.month}-${today.day}',
-        ),
-      );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(homeToday);
-      await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('expandedDay')),
+        matching: find.byType(ListTile),
+      ),
+      findsNWidgets(2),
+    );
 
-      expect(
-        find.byKey(
-          Key(
-            'expanded-home-day-${today.year}-${today.month}-${today.day}',
-          ),
-        ),
-        findsOneWidget,
-      );
+    expect(find.textContaining(': Follow-up call'), findsOneWidget);
 
-      expect(
-        find.textContaining(': Interview'),
-        findsOneWidget,
-      );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining(': Follow-up call'),
-        findsOneWidget,
-      );
+    final homeToday = find.byKey(
+      ValueKey('home-day-${today.year}-${today.month}-${today.day}'),
+    );
 
-      expect(find.text('Add event'), findsNothing);
-
-      expect(
-        find.byTooltip('Remove event'),
-        findsNothing,
-      );
-    },
-  );
+    await tester.tap(homeToday);
+    await tester.pumpAndSettle();
 
-  testWidgets(
-    'job-seeker profile can be created and reopened',
-    (tester) async {
-      await tester.pumpWidget(const MyApp());
+    expect(
+      find.byKey(
+        Key('expanded-home-day-${today.year}-${today.month}-${today.day}'),
+      ),
+      findsOneWidget,
+    );
 
-      await _tap(tester, 'Login as Guest');
-      await tester.pumpAndSettle();
+    expect(find.textContaining(': Interview'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Profile'));
-      await tester.pumpAndSettle();
+    expect(find.textContaining(': Follow-up call'), findsOneWidget);
 
-      expect(
-        find.text('Build your job-seeker profile'),
-        findsOneWidget,
-      );
+    expect(find.text('Add event'), findsNothing);
 
-      await tester.tap(find.text('Create profile'));
-      await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove event'), findsNothing);
+  });
 
-      await tester.enterText(
-        find.byType(TextFormField).at(0),
-        'Alex Chen',
-      );
+  testWidgets('job-seeker profile can be created and reopened', (tester) async {
+    await tester.pumpWidget(const MyApp());
 
-      await tester.enterText(
-        find.byType(TextFormField).at(2),
-        'Data Analyst',
-      );
+    await _tap(tester, 'Login as Guest');
+    await tester.pumpAndSettle();
 
-      await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Save profile'),
-        180,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ).first,
-      );
+    expect(find.text('Build your job-seeker profile'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Save profile'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Create profile'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Save profile'));
-      await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'Alex Chen');
 
-      expect(find.text('Alex Chen'), findsOneWidget);
-      expect(find.text('Data Analyst'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(2), 'Data Analyst');
 
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Profile'));
-      await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Save profile'),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
 
-      expect(find.text('Alex Chen'), findsOneWidget);
-      expect(find.text('Data Analyst'), findsOneWidget);
-    },
-  );
+    await tester.ensureVisible(find.text('Save profile'));
+    await tester.pumpAndSettle();
 
-  testWidgets(
-    'logout asks first, returns to login and clears session data',
-    (tester) async {
-      await tester.pumpWidget(const MyApp());
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
 
-      await _tap(tester, 'Login as Guest');
-      await tester.pumpAndSettle();
+    expect(find.text('Alex Chen'), findsOneWidget);
+    expect(find.text('Data Analyst'), findsOneWidget);
 
-      // Save a profile so we can check it is cleared on logout.
-      await tester.tap(find.byTooltip('Profile'));
-      await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Create profile'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextFormField).at(0), 'Alex Chen');
-      await tester.enterText(find.byType(TextFormField).at(2), 'Data Analyst');
-      await tester.pumpAndSettle();
+    expect(find.text('Alex Chen'), findsOneWidget);
+    expect(find.text('Data Analyst'), findsOneWidget);
+  });
 
-      await tester.scrollUntilVisible(
-        find.text('Save profile'),
-        180,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ).first,
-      );
-      await tester.ensureVisible(find.text('Save profile'));
-      await tester.pumpAndSettle();
+  testWidgets('profile dark mode button switches the app theme', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await _tap(tester, 'Login as Guest');
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Save profile'));
-      await tester.pumpAndSettle();
+    expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.byTooltip('Switch to dark mode')))
+          .brightness,
+      Brightness.light,
+    );
 
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Switch to dark mode'));
+    await tester.pumpAndSettle();
 
-      // Cancel keeps the user signed in.
-      await tester.tap(find.byTooltip('Log out'));
-      await tester.pumpAndSettle();
+    expect(find.byTooltip('Switch to light mode'), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.byTooltip('Switch to light mode')))
+          .brightness,
+      Brightness.dark,
+    );
 
-      expect(find.text('Log out?'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('Job Crunchers'))).brightness,
+      Brightness.dark,
+    );
+  });
 
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+  testWidgets('logout asks first, returns to login and clears session data', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
 
-      expect(find.byTooltip('Log out'), findsOneWidget);
+    await _tap(tester, 'Login as Guest');
+    await tester.pumpAndSettle();
 
-      // Confirming returns to the login screen.
-      await tester.tap(find.byTooltip('Log out'));
-      await tester.pumpAndSettle();
+    // Save a profile so we can check it is cleared on logout.
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Create profile'));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Welcome back'), findsOneWidget);
-      expect(find.byTooltip('Log out'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).at(0), 'Alex Chen');
+    await tester.enterText(find.byType(TextFormField).at(2), 'Data Analyst');
+    await tester.pumpAndSettle();
 
-      // The next session starts with an empty profile.
-      await _tap(tester, 'Login as Guest');
-      await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Save profile'),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(find.text('Save profile'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Profile'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Build your job-seeker profile'), findsOneWidget);
-    },
-  );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Cancel keeps the user signed in.
+    await tester.tap(find.byTooltip('Log out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Log out?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Log out'), findsOneWidget);
+
+    // Confirming returns to the login screen.
+    await tester.tap(find.byTooltip('Log out'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byTooltip('Log out'), findsNothing);
+
+    // The next session starts with an empty profile.
+    await _tap(tester, 'Login as Guest');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Build your job-seeker profile'), findsOneWidget);
+  });
 }
