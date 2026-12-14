@@ -84,6 +84,15 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _forgotPassword() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(auth: widget.auth),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AuthScreenLayout(
@@ -111,9 +120,95 @@ class _LoginScreenState extends State<LoginScreen> {
       submitLabel: 'Login',
       onSubmit: _form.busy ? null : _submit,
       onGuest: _form.busy ? null : _guest,
+      onForgotPassword: _form.busy ? null : _forgotPassword,
       switchPrompt: "Don't have an account?",
       switchLabel: 'Sign up',
       onSwitch: _signup,
+    );
+  }
+}
+
+class ForgotPasswordScreen extends StatefulWidget {
+  const ForgotPasswordScreen({super.key, required this.auth});
+
+  final AuthModel auth;
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _form = _AuthForm();
+  final _id = TextEditingController();
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _form.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_form.busy) return;
+
+    FocusScope.of(context).unfocus();
+    setState(_form.start);
+
+    try {
+      await widget.auth.requestPasswordReset(
+        identifier: _id.text,
+        answers: _form.answers,
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Reset email sent'),
+          content: const Text(
+            'Check your email for a link to reset your password.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) _form.showError(e);
+    } finally {
+      if (mounted) setState(() => _form.busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_form.busy,
+      child: AuthScreenLayout(
+        scroll: _form.scroll,
+        title: 'Forgot password',
+        description:
+            'Answer your security questions to receive a password reset email.',
+        errorMessage: _form.error,
+        fields: [
+          _form.field(
+            _id,
+            'Email or username',
+            Icons.email_outlined,
+            hint: AutofillHints.username,
+          ),
+          const SizedBox(height: 20),
+          ..._form.questions(_submit),
+        ],
+        submitLabel: 'Send reset email',
+        onSubmit: _form.busy ? null : _submit,
+        switchPrompt: 'Remembered your password?',
+        switchLabel: 'Login',
+        onSwitch: () => Navigator.pop(context),
+      ),
     );
   }
 }
@@ -200,7 +295,7 @@ class _AuthForm {
         if (i > 0) const SizedBox(height: 16),
         Text(
           AuthModel.questions[i],
-          style: const TextStyle(color: Color(0xFF66594A), fontSize: 15),
+          style: const TextStyle(color: Color(0xFF555555), fontSize: 15),
         ),
         const SizedBox(height: 8),
         field(
@@ -228,6 +323,7 @@ class AuthScreenLayout extends StatelessWidget {
     required this.switchLabel,
     required this.onSwitch,
     this.onGuest,
+    this.onForgotPassword,
     this.errorMessage,
     super.key,
   });
@@ -242,26 +338,38 @@ class AuthScreenLayout extends StatelessWidget {
   final String switchLabel;
   final VoidCallback onSwitch;
   final VoidCallback? onGuest;
+  final VoidCallback? onForgotPassword;
   final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
     return Theme(
-      data: ThemeData(primaryColor: const Color.fromARGB(255, 248, 76, 2)),
+      data: ThemeData(
+        useMaterial3: true,
+        colorScheme: const ColorScheme.light(
+          primary: Colors.black,
+          onPrimary: Colors.white,
+          surface: Colors.white,
+          onSurface: Colors.black,
+        ),
+        scaffoldBackgroundColor: Colors.white,
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: Colors.black),
+        ),
+      ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFF7E7CE),
+        backgroundColor: Colors.white,
         appBar: AppBar(
           centerTitle: true,
-          backgroundColor: const Color(0xFFF7E7CE),
-          foregroundColor: const Color(0xFF1F5DA8),
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
           elevation: 0,
           title: const Text(
             'Job Crunchers',
             style: TextStyle(
               fontSize: 22.0,
               fontWeight: FontWeight.bold,
-              fontFamily: 'Homemade Apple',
-              color: Color(0xFFB45309),
+              color: Colors.black,
             ),
           ),
         ),
@@ -282,9 +390,10 @@ class AuthScreenLayout extends StatelessWidget {
                     child: Card(
                       color: Colors.white,
                       elevation: 2.0,
-                      shadowColor: const Color(0x331F5DA8),
+                      shadowColor: const Color(0x22000000),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20.0),
+                        side: const BorderSide(color: Color(0xFFCCCCCC)),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(24.0),
@@ -296,7 +405,7 @@ class AuthScreenLayout extends StatelessWidget {
                               title,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                color: Color(0xFFB45309),
+                                color: Colors.black,
                                 fontSize: 26.0,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -306,7 +415,7 @@ class AuthScreenLayout extends StatelessWidget {
                               description,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                color: Color(0xFF66594A),
+                                color: Color(0xFF555555),
                                 fontSize: 15.0,
                               ),
                             ),
@@ -315,29 +424,40 @@ class AuthScreenLayout extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.all(12.0),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF0ED),
+                                  color: const Color(0xFFF5F5F5),
                                   borderRadius: BorderRadius.circular(10.0),
                                   border: Border.all(
-                                    color: const Color(0xFFE8B4AA),
+                                    color: const Color(0xFF777777),
                                   ),
                                 ),
                                 child: Text(
                                   errorMessage!,
                                   style: const TextStyle(
-                                    color: Color(0xFF9B2C20),
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
                               const SizedBox(height: 16.0),
                             ],
                             ...fields,
+                            if (onForgotPassword != null) ...[
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: onSubmit == null
+                                      ? null
+                                      : onForgotPassword,
+                                  child: const Text('Forgot password?'),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 24.0),
                             SizedBox(
                               height: 56.0,
                               child: ElevatedButton(
                                 onPressed: onSubmit,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF1F5DA8),
+                                  backgroundColor: Colors.black,
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12.0),
@@ -369,7 +489,7 @@ class AuthScreenLayout extends StatelessWidget {
                                 ),
                                 label: const Text('Login as Guest'),
                                 style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFF1F5DA8),
+                                  foregroundColor: Colors.black,
                                 ),
                               ),
                             Wrap(
@@ -379,7 +499,7 @@ class AuthScreenLayout extends StatelessWidget {
                                 Text(
                                   switchPrompt,
                                   style: const TextStyle(
-                                    color: Color(0xFF66594A),
+                                    color: Color(0xFF555555),
                                   ),
                                 ),
                                 TextButton(
@@ -408,20 +528,20 @@ class AuthScreenLayout extends StatelessWidget {
   }) {
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(icon, color: const Color(0xFF1F5DA8)),
+      prefixIcon: Icon(icon, color: Colors.black),
       filled: true,
-      fillColor: const Color(0xFFFFFBF5),
+      fillColor: const Color(0xFFFAFAFA),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12.0),
-        borderSide: const BorderSide(color: Color(0xFFE6D5BD)),
+        borderSide: const BorderSide(color: Color(0xFFCCCCCC)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12.0),
-        borderSide: const BorderSide(color: Color(0xFFE6D5BD)),
+        borderSide: const BorderSide(color: Color(0xFFCCCCCC)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12.0),
-        borderSide: const BorderSide(color: Color(0xFF1F5DA8), width: 2.0),
+        borderSide: const BorderSide(color: Colors.black, width: 2.0),
       ),
     );
   }

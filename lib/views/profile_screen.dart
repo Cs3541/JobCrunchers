@@ -165,9 +165,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final currentPassword = TextEditingController();
     final newPassword = TextEditingController();
     final confirmPassword = TextEditingController();
-    final answers = AuthModel.questions
-        .map((_) => TextEditingController())
-        .toList();
 
     await showDialog<void>(
       context: context,
@@ -208,22 +205,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         labelText: 'Confirm new password',
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    for (
-                      var index = 0;
-                      index < AuthModel.questions.length;
-                      index++
-                    ) ...[
-                      if (index > 0) const SizedBox(height: 12),
-                      Text(AuthModel.questions[index]),
-                      TextField(
-                        controller: answers[index],
-                        obscureText: true,
-                        decoration: InputDecoration(
-                          labelText: 'Answer ${index + 1}',
-                        ),
-                      ),
-                    ],
                     if (errorMessage != null) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -264,9 +245,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           await widget.auth.changePassword(
                             currentPassword: currentPassword.text,
                             newPassword: newPassword.text,
-                            answers: answers
-                                .map((controller) => controller.text)
-                                .toList(),
                           );
                           if (dialogContext.mounted) {
                             Navigator.of(dialogContext).pop();
@@ -304,9 +282,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     currentPassword.dispose();
     newPassword.dispose();
     confirmPassword.dispose();
-    for (final answer in answers) {
-      answer.dispose();
-    }
   }
 
   ImageProvider? _profileImage(String encodedImage) {
@@ -387,42 +362,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-                CircleAvatar(
-                  radius: 56,
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .primaryContainer,
-                  backgroundImage: profile.profileImageBase64.isEmpty
-                      ? null
-                      : _profileImage(profile.profileImageBase64),
-                  child: profile.profileImageBase64.isEmpty
-                      ? Text(
-                          _initials(profile.fullName),
-                          style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onPrimaryContainer,
-                                fontWeight: FontWeight.bold,
-                              ),
-                        )
-                      : null,
-                ),
-                const SizedBox(height: 16),
+              CircleAvatar(
+                radius: 56,
+                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                backgroundImage: profile.profileImageBase64.isEmpty
+                    ? null
+                    : _profileImage(profile.profileImageBase64),
+                child: profile.profileImageBase64.isEmpty
+                    ? Text(
+                        _initials(profile.fullName),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onPrimaryContainer,
+                              fontWeight: FontWeight.bold,
+                            ),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                profile.fullName,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              if (profile.targetRole.isNotEmpty) ...[
+                const SizedBox(height: 4),
                 Text(
-                  profile.fullName,
+                  profile.targetRole,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
-                if (profile.targetRole.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    profile.targetRole,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                ],
               ],
+            ],
           ),
         ),
         const SizedBox(height: 20),

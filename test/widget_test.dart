@@ -162,6 +162,20 @@ void main() {
     expect(store.value, isNull);
   });
 
+  testWidgets('forgot password is available from the sign-in screen', (
+    tester,
+  ) async {
+    final store = _Store();
+
+    await tester.pumpWidget(MyApp(auth: store.model));
+    await _tap(tester, 'Forgot password?');
+
+    expect(find.text('Forgot password'), findsOneWidget);
+    expect(find.text('Send reset email'), findsOneWidget);
+    expect(find.text(AuthModel.questions.first), findsOneWidget);
+    expect(find.text(AuthModel.questions.last), findsOneWidget);
+  });
+
   testWidgets('home header fits on a phone-sized screen', (tester) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
