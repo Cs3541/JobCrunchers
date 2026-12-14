@@ -6,12 +6,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'models/auth_model.dart';
 import 'models/calendar_event_store.dart';
 import 'models/job_seeker_profile.dart';
+import 'services/interview_alarms.dart';
 import 'views/home_screen.dart';
 import 'views/login.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   await Firebase.initializeApp();
+
   runApp(
     MyApp(
       auth: AuthModel(
@@ -23,7 +26,10 @@ Future<void> main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key, this.auth = const AuthModel()});
+  const MyApp({
+    super.key,
+    this.auth = const AuthModel(),
+  });
 
   final AuthModel auth;
 
@@ -34,20 +40,30 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   late CalendarEventStore _eventStore;
   late JobSeekerProfileStore _profileStore;
+
   bool _entered = false;
   bool _isDarkMode = false;
 
   @override
   void initState() {
     super.initState();
+
     _entered = widget.auth.currentUserId != null;
     _createStores();
   }
 
   void _createStores() {
     final userId = widget.auth.currentUserId;
-    final firestore = userId == null ? null : widget.auth.firestore;
-    _eventStore = CalendarEventStore(userId: userId, firestore: firestore);
+
+    final firestore = userId == null
+        ? null
+        : widget.auth.firestore;
+
+    _eventStore = CalendarEventStore(
+      userId: userId,
+      firestore: firestore,
+    );
+
     _profileStore = JobSeekerProfileStore(
       userId: userId,
       firestore: firestore,
@@ -57,10 +73,12 @@ class _MyAppState extends State<MyApp> {
   void _enter() {
     final oldEventStore = _eventStore;
     final oldProfileStore = _profileStore;
+
     setState(() {
       _entered = true;
       _createStores();
     });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       oldEventStore.dispose();
       oldProfileStore.dispose();
@@ -73,6 +91,7 @@ class _MyAppState extends State<MyApp> {
 
   Future<void> _logout() async {
     await widget.auth.signOut();
+
     final oldEventStore = _eventStore;
     final oldProfileStore = _profileStore;
 
@@ -86,6 +105,12 @@ class _MyAppState extends State<MyApp> {
       oldEventStore.dispose();
       oldProfileStore.dispose();
     });
+
+    try {
+      await InterviewAlarms.cancel();
+    } catch (error) {
+      debugPrint('Could not clear alarms on logout: $error');
+    }
   }
 
   @override
@@ -100,7 +125,9 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       title: 'Job Crunchers',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF315C9B)),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF315C9B),
+        ),
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
@@ -110,7 +137,9 @@ class _MyAppState extends State<MyApp> {
         ),
         useMaterial3: true,
       ),
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: _isDarkMode
+          ? ThemeMode.dark
+          : ThemeMode.light,
       home: !_entered
           ? LoginScreen(
               auth: widget.auth,
