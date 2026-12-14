@@ -36,8 +36,36 @@ class _CalendarPageState extends State<CalendarPage> {
     'Sat',
   ];
 
-  DateTime _displayedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _displayedMonth = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+  );
   DateTime? _expandedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.eventStore.addListener(_eventsChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant CalendarPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.eventStore != widget.eventStore) {
+      oldWidget.eventStore.removeListener(_eventsChanged);
+      widget.eventStore.addListener(_eventsChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.eventStore.removeListener(_eventsChanged);
+    super.dispose();
+  }
+
+  void _eventsChanged() {
+    if (mounted) setState(() {});
+  }
 
   List<DateTime> get _calendarDays {
     final firstOfMonth = DateTime(_displayedMonth.year, _displayedMonth.month);
@@ -62,82 +90,41 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Future<void> _addEvent(DateTime date) async {
-    final descriptionController = TextEditingController();
-    var eventTime = TimeOfDay.now();
     final event = await showDialog<CalendarEvent>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text(
-            '${_monthNames[date.month - 1]} ${date.day}, ${date.year}',
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final selectedTime = await showTimePicker(
-                    context: dialogContext,
-                    initialTime: eventTime,
-                  );
-                  if (selectedTime != null) {
-                    setDialogState(() {
-                      eventTime = selectedTime;
-                    });
-                  }
-                },
-                icon: const Icon(Icons.access_time),
-                label: Text(eventTime.format(dialogContext)),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: descriptionController,
-                autofocus: true,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'For example, Interview',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (_) => setDialogState(() {}),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: descriptionController.text.trim().isEmpty
-                  ? null
-                  : () {
-                      Navigator.of(dialogContext).pop(
-                        CalendarEvent(
-                          time: eventTime,
-                          description: descriptionController.text.trim(),
-                        ),
-                      );
-                    },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+      builder: (context) => _AddEventDialog(
+        title: '${_monthNames[date.month - 1]} ${date.day}, ${date.year}',
       ),
     );
-    descriptionController.dispose();
 
     if (event == null || !mounted) {
       return;
     }
 
-    widget.eventStore.add(date, event);
+    try {
+      await widget.eventStore.add(date, event);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not save event: $error')));
+      }
+      return;
+    }
     setState(() {});
   }
 
-  void _removeEvent(DateTime date, CalendarEvent event) {
-    widget.eventStore.remove(date, event);
+  Future<void> _removeEvent(DateTime date, CalendarEvent event) async {
+    try {
+      await widget.eventStore.remove(date, event);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not remove event: $error')),
+        );
+      }
+      return;
+    }
     setState(() {});
   }
 
@@ -309,9 +296,9 @@ class _CalendarPageState extends State<CalendarPage> {
                   Text(
                     '${date.day}',
                     style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      color: colors.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -326,9 +313,7 @@ class _CalendarPageState extends State<CalendarPage> {
               const Divider(),
               Expanded(
                 child: events.isEmpty
-                    ? const Center(
-                        child: Text('No events yet. Add one below.'),
-                      )
+                    ? const Center(child: Text('No events yet. Add one below.'))
                     : ListView.separated(
                         itemCount: events.length,
                         separatorBuilder: (context, index) =>
@@ -366,16 +351,110 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
+    final syncError = widget.eventStore.syncError;
     return Scaffold(
       appBar: AppBar(title: const Text('Calendar')),
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        transitionBuilder: (child, animation) =>
-            ScaleTransition(scale: animation, child: child),
-        child: _expandedDate == null
-            ? _buildMonthView(context)
-            : _buildExpandedDayView(context, _expandedDate!),
+      body: Column(
+        children: [
+          if (syncError != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Text(
+                'Calendar sync failed: $syncError',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: _expandedDate == null
+                  ? _buildMonthView(context)
+                  : _buildExpandedDayView(context, _expandedDate!),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+class _AddEventDialog extends StatefulWidget {
+  const _AddEventDialog({required this.title});
+
+  final String title;
+
+  @override
+  State<_AddEventDialog> createState() => _AddEventDialogState();
+}
+
+class _AddEventDialogState extends State<_AddEventDialog> {
+  final _descriptionController = TextEditingController();
+  TimeOfDay _eventTime = TimeOfDay.now();
+
+  @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton.icon(
+            onPressed: () async {
+              final selectedTime = await showTimePicker(
+                context: context,
+                initialTime: _eventTime,
+              );
+              if (selectedTime != null && mounted) {
+                setState(() => _eventTime = selectedTime);
+              }
+            },
+            icon: const Icon(Icons.access_time),
+            label: Text(_eventTime.format(context)),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _descriptionController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Description',
+              hintText: 'For example, Interview',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _descriptionController.text.trim().isEmpty
+              ? null
+              : () => Navigator.of(context).pop(
+                  CalendarEvent(
+                    time: _eventTime,
+                    description: _descriptionController.text.trim(),
+                  ),
+                ),
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

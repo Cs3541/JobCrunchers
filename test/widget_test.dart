@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:job_crunchers/main.dart';
 import 'package:job_crunchers/models/auth_model.dart';
+import 'package:job_crunchers/models/calendar_event_store.dart';
+import 'package:job_crunchers/models/job.dart';
+import 'package:job_crunchers/models/job_seeker_profile.dart';
+import 'package:job_crunchers/views/home_screen.dart';
 
 class _Store {
   String? value;
@@ -36,6 +40,18 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(target);
   await tester.pump();
   await tester.pumpAndSettle();
+}
+
+Future<void> _openProfile(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Menu'));
+  await tester.pumpAndSettle();
+  await _tap(tester, 'Profile');
+}
+
+Future<void> _openLogout(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Menu'));
+  await tester.pumpAndSettle();
+  await _tap(tester, 'Log out');
 }
 
 Future<void> _fill(WidgetTester tester, List<String> entries) async {
@@ -136,12 +152,12 @@ void main() {
     await tester.pumpWidget(MyApp(auth: store.model));
 
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.byTooltip('Log out'), findsNothing);
+    expect(find.byTooltip('Menu'), findsNothing);
 
     await _tap(tester, 'Login as Guest');
 
     expect(find.text('This week'), findsOneWidget);
-    expect(find.byTooltip('Log out'), findsOneWidget);
+    expect(find.byTooltip('Menu'), findsOneWidget);
 
     expect(store.value, isNull);
   });
@@ -161,57 +177,106 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('create account, restart and sign in with both answers', (
+  testWidgets('tapping a job schedules an interview on the calendar', (
     tester,
   ) async {
-    final store = _Store();
+    final eventStore = CalendarEventStore();
+    final profileStore = JobSeekerProfileStore();
+    addTearDown(eventStore.dispose);
+    addTearDown(profileStore.dispose);
+    const job = Job(
+      id: 1,
+      jobTitle: 'Data Analyst',
+      country: 'Canada',
+      experienceLevel: 'mid',
+      educationLevel: 'Bachelor',
+      year: 2025,
+      salary: 80000,
+      aiRiskScore: 0.2,
+      primarySkill: 'SQL',
+      skillDemandScore: 80,
+      jobOpenings: 100,
+      jobSurvivalClass: 1,
+      salaryBucket: 'high',
+      aiRiskCategory: 'low',
+    );
 
-    await tester.pumpWidget(MyApp(auth: store.model));
-
-    await _tap(tester, 'Sign up');
-
-    await _fill(tester, [
-      'alex',
-      'a@example.com',
-      'example-pass',
-      'Oak Grove',
-      'Sparrow',
-    ]);
-
-    await _tap(tester, 'Sign up');
-
-    expect(find.byTooltip('Log out'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-
-    await tester.pumpWidget(MyApp(auth: store.model));
-
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          eventStore: eventStore,
+          profileStore: profileStore,
+          auth: const AuthModel(),
+          onLogout: () async {},
+          onToggleDarkMode: () {},
+          loadJobs: () async => [job],
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    await _fill(tester, ['alex', 'example-pass']);
+    await tester.tap(find.byKey(const ValueKey('job-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Schedule interview'), findsOneWidget);
 
-    await _tap(tester, 'Login');
+    final today = DateUtils.dateOnly(DateTime.now());
+    await tester.tap(find.byKey(const Key('schedule-interview-save')));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Security questions'), findsOneWidget);
+    expect(
+      eventStore.eventsFor(today).single.description,
+      'Interview: Data Analyst',
+    );
 
-    expect(find.byTooltip('Log out'), findsNothing);
-
-    await _fill(tester, ['Oak Grove', 'wrong']);
-
-    await _tap(tester, 'Verify answers');
-
-    expect(find.text('Check both answers and try again.'), findsOneWidget);
-
-    expect(find.byTooltip('Log out'), findsNothing);
-
-    await _fill(tester, ['Oak Grove', 'Sparrow']);
-
-    await _tap(tester, 'Verify answers');
-
-    expect(find.byTooltip('Log out'), findsOneWidget);
+    await tester.tap(find.byTooltip('Calendar'));
+    await tester.pumpAndSettle();
+    final todayCell = find.byKey(
+      ValueKey('calendar-day-${today.year}-${today.month}-${today.day}'),
+    );
+    await tester.ensureVisible(todayCell);
+    await tester.tap(todayCell);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Interview: Data Analyst'), findsOneWidget);
   });
 
-  testWidgets('small screens can scroll and cancel an in-progress login', (
+  testWidgets(
+    'create account, restart and sign in without security questions',
+    (tester) async {
+      final store = _Store();
+
+      await tester.pumpWidget(MyApp(auth: store.model));
+
+      await _tap(tester, 'Sign up');
+
+      await _fill(tester, [
+        'alex',
+        'a@example.com',
+        'example-pass',
+        'Oak Grove',
+        'Sparrow',
+      ]);
+
+      await _tap(tester, 'Sign up');
+
+      expect(find.byTooltip('Menu'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      await tester.pumpWidget(MyApp(auth: store.model));
+
+      await tester.pumpAndSettle();
+
+      await _fill(tester, ['alex', 'example-pass']);
+
+      await _tap(tester, 'Login');
+
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('Security questions'), findsNothing);
+      expect(find.byTooltip('Menu'), findsOneWidget);
+    },
+  );
+
+  testWidgets('small screens can open and cancel account creation', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -226,12 +291,9 @@ void main() {
     await tester.pumpWidget(MyApp(auth: store.model));
 
     await _tap(tester, 'Sign up');
-    await _tap(tester, 'Login');
-
-    await _fill(tester, ['alex', 'example-pass']);
-
-    await _tap(tester, 'Login');
-    await _tap(tester, 'Back to login');
+    expect(find.text('Create your account'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     expect(find.text('Welcome back'), findsOneWidget);
 
@@ -272,7 +334,7 @@ void main() {
 
     final calendarButtonRect = tester.getRect(find.byTooltip('Calendar'));
 
-    final profileButtonRect = tester.getRect(find.byTooltip('Profile'));
+    final menuButtonRect = tester.getRect(find.byTooltip('Menu'));
 
     expect(calendarButtonRect.right, lessThanOrEqualTo(sectionRect.right));
 
@@ -280,9 +342,7 @@ void main() {
 
     expect(calendarButtonRect.top, lessThan(sectionRect.top + 64));
 
-    expect(profileButtonRect.left, lessThan(calendarButtonRect.left));
-
-    expect(profileButtonRect.top, lessThan(sectionRect.top));
+    expect(menuButtonRect.top, lessThan(sectionRect.top));
 
     await tester.tap(find.byTooltip('Calendar'));
 
@@ -375,8 +435,7 @@ void main() {
     await _tap(tester, 'Login as Guest');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Profile'));
-    await tester.pumpAndSettle();
+    await _openProfile(tester);
 
     expect(find.text('Build your job-seeker profile'), findsOneWidget);
 
@@ -412,8 +471,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Profile'));
-    await tester.pumpAndSettle();
+    await _openProfile(tester);
 
     expect(find.text('Alex Chen'), findsOneWidget);
     expect(find.text('Data Analyst'), findsOneWidget);
@@ -424,8 +482,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const MyApp());
     await _tap(tester, 'Login as Guest');
-    await tester.tap(find.byTooltip('Profile'));
-    await tester.pumpAndSettle();
+    await _openProfile(tester);
 
     expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
     expect(
@@ -461,8 +518,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Save a profile so we can check it is cleared on logout.
-    await tester.tap(find.byTooltip('Profile'));
-    await tester.pumpAndSettle();
+    await _openProfile(tester);
 
     await tester.tap(find.text('Create profile'));
     await tester.pumpAndSettle();
@@ -491,7 +547,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Cancel keeps the user signed in.
-    await tester.tap(find.byTooltip('Log out'));
+    await _openLogout(tester);
     await tester.pumpAndSettle();
 
     expect(find.text('Log out?'), findsOneWidget);
@@ -499,25 +555,44 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Log out'), findsOneWidget);
+    expect(find.byTooltip('Menu'), findsOneWidget);
 
     // Confirming returns to the login screen.
-    await tester.tap(find.byTooltip('Log out'));
+    await _openLogout(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.byTooltip('Log out'), findsNothing);
+    expect(find.byTooltip('Menu'), findsNothing);
 
     // The next session starts with an empty profile.
     await _tap(tester, 'Login as Guest');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Profile'));
-    await tester.pumpAndSettle();
+    await _openProfile(tester);
 
     expect(find.text('Build your job-seeker profile'), findsOneWidget);
+  });
+
+  testWidgets('profile offers security-question password changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await _tap(tester, 'Login as Guest');
+    await _openProfile(tester);
+
+    await tester.tap(find.byTooltip('Change password'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Current password'), findsOneWidget);
+    expect(find.text('New password'), findsOneWidget);
+    expect(find.text(AuthModel.questions.first), findsOneWidget);
+    expect(find.text(AuthModel.questions.last), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change password'), findsNothing);
   });
 }

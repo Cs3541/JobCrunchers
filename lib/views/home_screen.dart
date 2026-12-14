@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/calendar_event_store.dart';
+import '../models/auth_model.dart';
 import '../models/job.dart';
 import '../models/job_seeker_profile.dart';
 import '../models/salary.dart';
@@ -12,14 +13,18 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.eventStore,
     required this.profileStore,
+    required this.auth,
     required this.onLogout,
     required this.onToggleDarkMode,
+    this.loadJobs = Job.fetchAllJobs,
   });
 
   final CalendarEventStore eventStore;
   final JobSeekerProfileStore profileStore;
-  final VoidCallback onLogout;
+  final AuthModel auth;
+  final Future<void> Function() onLogout;
   final VoidCallback onToggleDarkMode;
+  final Future<List<Job>> Function() loadJobs;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -37,18 +42,22 @@ class _HomeScreenState extends State<HomeScreen> {
     'Sat',
   ];
   DateTime? _expandedDate;
+  Object? _lastEventSyncError;
   late Future<List<Job>> _jobs;
 
   @override
   void initState() {
     super.initState();
-    _jobs = Job.fetchAllJobs();
+    _jobs = widget.loadJobs();
     widget.eventStore.addListener(_eventsChanged);
   }
 
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.loadJobs != widget.loadJobs) {
+      _jobs = widget.loadJobs();
+    }
     if (oldWidget.eventStore != widget.eventStore) {
       oldWidget.eventStore.removeListener(_eventsChanged);
       widget.eventStore.addListener(_eventsChanged);
@@ -63,6 +72,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _eventsChanged() {
     if (mounted) {
+      final error = widget.eventStore.syncError;
+      if (error != null && error != _lastEventSyncError) {
+        _lastEventSyncError = error;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Calendar sync failed: $error')));
+      } else if (error == null) {
+        _lastEventSyncError = null;
+      }
       setState(() {});
     }
   }
@@ -80,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute<void>(
         builder: (context) => ProfileScreen(
           profileStore: widget.profileStore,
+          auth: widget.auth,
           onToggleDarkMode: widget.onToggleDarkMode,
         ),
       ),
@@ -130,7 +149,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!mounted || confirmed != true) return;
 
-    widget.onLogout();
+    try {
+      await widget.onLogout();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not log out: $error')));
+      }
+    }
   }
 
   Widget _buildWeekView(
@@ -298,12 +324,62 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _jobTile(Job job) {
     return ListTile(
+      key: ValueKey('job-${job.id}'),
+      onTap: () => _scheduleInterview(job),
       title: Text(job.jobTitle),
-      subtitle: Text(
-        '${job.country} · ${job.experienceLevel} · ${job.year}',
+      subtitle: Text('${job.country} · ${job.experienceLevel} · ${job.year}'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('\$${job.salary.round()}'),
+          IconButton(
+            tooltip: 'Schedule interview for ${job.jobTitle}',
+            onPressed: () => _scheduleInterview(job),
+            icon: const Icon(Icons.event_available_outlined),
+          ),
+        ],
       ),
-      trailing: Text('\$${job.salary.round()}'),
     );
+  }
+
+  Future<void> _scheduleInterview(Job job) async {
+    final interviewAt = await showDialog<DateTime>(
+      context: context,
+      builder: (context) => _ScheduleInterviewDialog(
+        jobTitle: job.jobTitle,
+      ),
+    );
+    if (interviewAt == null || !mounted) return;
+
+    final date = DateUtils.dateOnly(interviewAt);
+    final time = TimeOfDay.fromDateTime(interviewAt);
+    try {
+      await widget.eventStore.add(
+        date,
+        CalendarEvent(
+          time: time,
+          description: 'Interview: ${job.jobTitle}',
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not schedule interview: $error')),
+        );
+      }
+      return;
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Interview scheduled for ${date.month}/${date.day}/${date.year} '
+            'at ${time.format(context)}.',
+          ),
+        ),
+      );
+    }
   }
 
   Widget _salaryTile(Salary salary) {
@@ -342,7 +418,7 @@ class _HomeScreenState extends State<HomeScreen> {
               '',
               keyword,
             );
-            if (!mounted) return;
+            if (!context.mounted) return;
 
             final results = [
               ...salaries.map(_salaryTile),
@@ -371,10 +447,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             );
           } on Exception catch (error) {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Search failed: $error')),
-            );
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('Search failed: $error')));
           }
         },
       ),
@@ -434,9 +509,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Expanded(
                                       child: Text(
                                         'Job Crunchers',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleLarge,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge,
                                       ),
                                     ),
                                     endDrawerButton(context),
@@ -512,12 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   height: isExpanded
                       ? constraints.maxHeight * 0.88
                       : _collapsedWeekHeight,
-                  margin: EdgeInsets.fromLTRB(
-                    16,
-                    0,
-                    16,
-                    isExpanded ? 16 : 0,
-                  ),
+                  margin: EdgeInsets.fromLTRB(16, 0, 16, isExpanded ? 16 : 0),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surfaceContainerLow,
                     border: Border.all(
@@ -539,6 +609,90 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ScheduleInterviewDialog extends StatefulWidget {
+  const _ScheduleInterviewDialog({required this.jobTitle});
+
+  final String jobTitle;
+
+  @override
+  State<_ScheduleInterviewDialog> createState() =>
+      _ScheduleInterviewDialogState();
+}
+
+class _ScheduleInterviewDialogState extends State<_ScheduleInterviewDialog> {
+  DateTime _date = DateUtils.dateOnly(DateTime.now());
+  TimeOfDay _time = TimeOfDay.now();
+
+  Future<void> _selectDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: today,
+      lastDate: DateTime(today.year + 10),
+    );
+    if (selected != null && mounted) {
+      setState(() => _date = DateUtils.dateOnly(selected));
+    }
+  }
+
+  Future<void> _selectTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: _time,
+    );
+    if (selected != null && mounted) {
+      setState(() => _time = selected);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Schedule interview'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(widget.jobTitle),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            key: const Key('interview-date'),
+            onPressed: _selectDate,
+            icon: const Icon(Icons.calendar_today_outlined),
+            label: Text('${_date.month}/${_date.day}/${_date.year}'),
+          ),
+          OutlinedButton.icon(
+            key: const Key('interview-time'),
+            onPressed: _selectTime,
+            icon: const Icon(Icons.access_time),
+            label: Text(_time.format(context)),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('schedule-interview-save'),
+          onPressed: () => Navigator.of(context).pop(
+            DateTime(
+              _date.year,
+              _date.month,
+              _date.day,
+              _time.hour,
+              _time.minute,
+            ),
+          ),
+          child: const Text('Schedule'),
+        ),
+      ],
     );
   }
 }

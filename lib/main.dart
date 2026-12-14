@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'models/auth_model.dart';
 import 'models/calendar_event_store.dart';
@@ -6,8 +9,17 @@ import 'models/job_seeker_profile.dart';
 import 'views/home_screen.dart';
 import 'views/login.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(
+    MyApp(
+      auth: AuthModel(
+        firebaseAuth: FirebaseAuth.instance,
+        firestore: FirebaseFirestore.instance,
+      ),
+    ),
+  );
 }
 
 class MyApp extends StatefulWidget {
@@ -20,20 +32,47 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  CalendarEventStore _eventStore = CalendarEventStore();
-  JobSeekerProfileStore _profileStore = JobSeekerProfileStore();
-
+  late CalendarEventStore _eventStore;
+  late JobSeekerProfileStore _profileStore;
   bool _entered = false;
   bool _isDarkMode = false;
 
-  void _enter() => setState(() => _entered = true);
+  @override
+  void initState() {
+    super.initState();
+    _entered = widget.auth.currentUserId != null;
+    _createStores();
+  }
+
+  void _createStores() {
+    final userId = widget.auth.currentUserId;
+    final firestore = userId == null ? null : widget.auth.firestore;
+    _eventStore = CalendarEventStore(userId: userId, firestore: firestore);
+    _profileStore = JobSeekerProfileStore(
+      userId: userId,
+      firestore: firestore,
+    );
+  }
+
+  void _enter() {
+    final oldEventStore = _eventStore;
+    final oldProfileStore = _profileStore;
+    setState(() {
+      _entered = true;
+      _createStores();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      oldEventStore.dispose();
+      oldProfileStore.dispose();
+    });
+  }
 
   void _toggleDarkMode() {
     setState(() => _isDarkMode = !_isDarkMode);
   }
 
-  // Return to the login screen and start the next session with empty data.
-  void _logout() {
+  Future<void> _logout() async {
+    await widget.auth.signOut();
     final oldEventStore = _eventStore;
     final oldProfileStore = _profileStore;
 
@@ -43,8 +82,6 @@ class _MyAppState extends State<MyApp> {
       _profileStore = JobSeekerProfileStore();
     });
 
-    // Dispose the old stores after HomeScreen has left the tree
-    // and removed its listeners.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       oldEventStore.dispose();
       oldProfileStore.dispose();
@@ -83,6 +120,7 @@ class _MyAppState extends State<MyApp> {
           : HomeScreen(
               eventStore: _eventStore,
               profileStore: _profileStore,
+              auth: widget.auth,
               onLogout: _logout,
               onToggleDarkMode: _toggleDarkMode,
             ),

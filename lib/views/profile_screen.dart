@@ -1,15 +1,22 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../models/auth_model.dart';
 import '../models/job_seeker_profile.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
     required this.profileStore,
+    required this.auth,
     required this.onToggleDarkMode,
   });
 
   final JobSeekerProfileStore profileStore;
+  final AuthModel auth;
   final VoidCallback onToggleDarkMode;
 
   @override
@@ -28,6 +35,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _summaryController;
 
   bool _isEditing = false;
+  bool _isUploadingImage = false;
 
   @override
   void initState() {
@@ -43,10 +51,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _salaryController = TextEditingController(text: profile.salaryExpectation);
     _skillsController = TextEditingController(text: profile.skills);
     _summaryController = TextEditingController(text: profile.summary);
+    widget.profileStore.addListener(_profileChanged);
+  }
+
+  void _profileChanged() {
+    if (!mounted) return;
+    if (!_isEditing) _loadSavedProfile();
+    setState(() {});
   }
 
   @override
   void dispose() {
+    widget.profileStore.removeListener(_profileChanged);
     _nameController.dispose();
     _emailController.dispose();
     _roleController.dispose();
@@ -80,26 +96,225 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _isEditing = false);
   }
 
-  void _saveProfile() {
+  Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    widget.profileStore.save(
-      JobSeekerProfile(
-        fullName: _nameController.text.trim(),
-        email: _emailController.text.trim(),
-        targetRole: _roleController.text.trim(),
-        preferredLocation: _locationController.text.trim(),
-        experience: _experienceController.text.trim(),
-        salaryExpectation: _salaryController.text.trim(),
-        skills: _skillsController.text.trim(),
-        summary: _summaryController.text.trim(),
-      ),
-    );
+    try {
+      await widget.profileStore.save(
+        JobSeekerProfile(
+          fullName: _nameController.text.trim(),
+          email: _emailController.text.trim(),
+          targetRole: _roleController.text.trim(),
+          preferredLocation: _locationController.text.trim(),
+          experience: _experienceController.text.trim(),
+          salaryExpectation: _salaryController.text.trim(),
+          skills: _skillsController.text.trim(),
+          summary: _summaryController.text.trim(),
+          profileImageBase64: widget.profileStore.profile.profileImageBase64,
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save profile: $error')),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
     setState(() => _isEditing = false);
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Profile saved.')));
+  }
+
+  Future<void> _pickProfileImage() async {
+    if (_isUploadingImage) return;
+    try {
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 65,
+      );
+      if (selected == null || !mounted) return;
+
+      setState(() => _isUploadingImage = true);
+      await widget.profileStore.uploadProfileImage(File(selected.path));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Profile image saved.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not upload profile image: $error')),
+        );
+      }
+    } finally {
+      if (mounted && _isUploadingImage) {
+        setState(() => _isUploadingImage = false);
+      }
+    }
+  }
+
+  Future<void> _changePassword() async {
+    final currentPassword = TextEditingController();
+    final newPassword = TextEditingController();
+    final confirmPassword = TextEditingController();
+    final answers = AuthModel.questions
+        .map((_) => TextEditingController())
+        .toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        var isSaving = false;
+        String? errorMessage;
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Change password'),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: currentPassword,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Current password',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: newPassword,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'New password',
+                        helperText: 'Use at least 8 characters.',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: confirmPassword,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirm new password',
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    for (
+                      var index = 0;
+                      index < AuthModel.questions.length;
+                      index++
+                    ) ...[
+                      if (index > 0) const SizedBox(height: 12),
+                      Text(AuthModel.questions[index]),
+                      TextField(
+                        controller: answers[index],
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: 'Answer ${index + 1}',
+                        ),
+                      ),
+                    ],
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        errorMessage!,
+                        style: TextStyle(
+                          color: Theme.of(dialogContext).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSaving
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        if (newPassword.text != confirmPassword.text) {
+                          setDialogState(
+                            () => errorMessage =
+                                'The new passwords do not match.',
+                          );
+                          return;
+                        }
+
+                        setDialogState(() {
+                          isSaving = true;
+                          errorMessage = null;
+                        });
+                        try {
+                          await widget.auth.changePassword(
+                            currentPassword: currentPassword.text,
+                            newPassword: newPassword.text,
+                            answers: answers
+                                .map((controller) => controller.text)
+                                .toList(),
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop();
+                          }
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Password changed.'),
+                              ),
+                            );
+                          }
+                        } catch (error) {
+                          if (dialogContext.mounted) {
+                            setDialogState(() => errorMessage = '$error');
+                          }
+                        } finally {
+                          if (dialogContext.mounted) {
+                            setDialogState(() => isSaving = false);
+                          }
+                        }
+                      },
+                child: isSaving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Change password'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    currentPassword.dispose();
+    newPassword.dispose();
+    confirmPassword.dispose();
+    for (final answer in answers) {
+      answer.dispose();
+    }
+  }
+
+  ImageProvider? _profileImage(String encodedImage) {
+    try {
+      return MemoryImage(base64Decode(encodedImage));
+    } on FormatException {
+      return null;
+    }
   }
 
   String _initials(String name) {
@@ -167,45 +382,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
       key: const ValueKey('profile-summary'),
       padding: const EdgeInsets.all(20),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
                 CircleAvatar(
-                  radius: 34,
+                  radius: 56,
                   backgroundColor: Theme.of(context)
                       .colorScheme
                       .primaryContainer,
-                  child: Text(
-                    _initials(profile.fullName),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  backgroundImage: profile.profileImageBase64.isEmpty
+                      ? null
+                      : _profileImage(profile.profileImageBase64),
+                  child: profile.profileImageBase64.isEmpty
+                      ? Text(
+                          _initials(profile.fullName),
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onPrimaryContainer,
+                                fontWeight: FontWeight.bold,
+                              ),
+                        )
+                      : null,
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile.fullName,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      if (profile.targetRole.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          profile.targetRole,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                      ],
-                    ],
-                  ),
+                const SizedBox(height: 16),
+                Text(
+                  profile.fullName,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
+                if (profile.targetRole.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    profile.targetRole,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ],
               ],
-            ),
           ),
         ),
         const SizedBox(height: 20),
@@ -393,10 +610,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final loadError = widget.profileStore.loadError;
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Profile'),
         actions: [
+          if (widget.auth.canChangePassword)
+            IconButton(
+              tooltip: 'Change password',
+              onPressed: _changePassword,
+              icon: const Icon(Icons.lock_reset),
+            ),
+          IconButton(
+            tooltip: 'Change profile image',
+            onPressed: _isUploadingImage ? null : _pickProfileImage,
+            icon: _isUploadingImage
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_a_photo_outlined),
+          ),
           if (!_isEditing && !widget.profileStore.profile.isEmpty)
             IconButton(
               tooltip: 'Edit profile',
@@ -416,9 +650,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
-        child: _isEditing ? _buildEditor(context) : _buildProfile(context),
+      body: Column(
+        children: [
+          if (loadError != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.all(12),
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Text(
+                'Could not load cloud profile: $loadError',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: _isEditing
+                  ? _buildEditor(context)
+                  : _buildProfile(context),
+            ),
+          ),
+        ],
       ),
     );
   }
