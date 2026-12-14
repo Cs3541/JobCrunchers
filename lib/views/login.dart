@@ -25,8 +25,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   final _form = _AuthForm();
 
-  LoginChallenge? _challenge;
-
   @override
   void dispose() {
     _id.dispose();
@@ -34,14 +32,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _form.dispose();
 
     super.dispose();
-  }
-
-  void _back() {
-    FocusScope.of(context).unfocus();
-
-    _form.clear();
-
-    setState(() => _challenge = null);
   }
 
   Future<void> _submit() async {
@@ -52,30 +42,9 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(_form.start);
 
     try {
-      final challenge = _challenge;
-
-      if (challenge == null) {
-        final next = await widget.auth.login(
-          _id.text,
-          _password.text,
-        );
-
-        if (!mounted) return;
-
-        _password.clear();
-        _form.clear();
-
-        setState(() => _challenge = next);
-      } else {
-        final name = await widget.auth.verify(
-          challenge,
-          _form.answers,
-        );
-
-        if (mounted) {
-          widget.onLogin(name);
-        }
-      }
+      final challenge = await widget.auth.login(_id.text, _password.text);
+      final name = await widget.auth.finishLogin(challenge);
+      if (mounted) widget.onLogin(name);
     } catch (e) {
       if (mounted) {
         _form.showError(e);
@@ -87,6 +56,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _guest() async {
+    if (_form.busy) return;
+    setState(_form.start);
+    try {
+      await widget.auth.signInAsGuest();
+      if (mounted) widget.onGuest();
+    } catch (error) {
+      if (mounted) setState(() => _form.showError(error));
+    } finally {
+      if (mounted) setState(() => _form.busy = false);
+    }
+  }
+
   Future<void> _signup() async {
     _password.clear();
 
@@ -94,11 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     final name = await Navigator.push<String>(
       context,
-      MaterialPageRoute(
-        builder: (_) => SignupScreen(
-          auth: widget.auth,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => SignupScreen(auth: widget.auth)),
     );
 
     if (mounted && name != null) {
@@ -108,56 +86,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final checking = _challenge != null;
-
-    return PopScope(
-      canPop: !checking,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && checking && !_form.busy) {
-          _back();
-        }
-      },
-      child: AuthScreenLayout(
-        scroll: _form.scroll,
-        title: checking
-            ? 'Security questions'
-            : 'Welcome back',
-        description: checking
-            ? 'Answer both questions to finish signing in.'
-            : 'Sign in to continue to Job Crunchers.',
-        errorMessage: _form.error,
-        fields: checking
-            ? _form.questions(_submit)
-            : [
-                _form.field(
-                  _id,
-                  'Email or username',
-                  Icons.email_outlined,
-                  hint: AutofillHints.username,
-                ),
-                const SizedBox(height: 16),
-                _form.field(
-                  _password,
-                  'Password',
-                  Icons.lock_outline,
-                  secret: true,
-                  hint: AutofillHints.password,
-                  done: _submit,
-                ),
-              ],
-        submitLabel: checking
-            ? 'Verify answers'
-            : 'Login',
-        onSubmit: _form.busy ? null : _submit,
-        onGuest: checking ? null : widget.onGuest,
-        switchPrompt: checking
-            ? 'Wrong account?'
-            : "Don't have an account?",
-        switchLabel: checking
-            ? 'Back to login'
-            : 'Sign up',
-        onSwitch: checking ? _back : _signup,
-      ),
+    return AuthScreenLayout(
+      scroll: _form.scroll,
+      title: 'Welcome back',
+      description: 'Sign in to continue to Job Crunchers.',
+      errorMessage: _form.error,
+      fields: [
+        _form.field(
+          _id,
+          'Email or username on this device',
+          Icons.email_outlined,
+          hint: AutofillHints.username,
+        ),
+        const SizedBox(height: 16),
+        _form.field(
+          _password,
+          'Password',
+          Icons.lock_outline,
+          secret: true,
+          hint: AutofillHints.password,
+          done: _submit,
+        ),
+      ],
+      submitLabel: 'Login',
+      onSubmit: _form.busy ? null : _submit,
+      onGuest: _form.busy ? null : _guest,
+      switchPrompt: "Don't have an account?",
+      switchLabel: 'Sign up',
+      onSwitch: _signup,
     );
   }
 }
@@ -204,8 +160,7 @@ class _AuthForm {
   void showError(Object e) {
     error = e is AuthError
         ? e.message
-        : 'Could not access accounts on this device. '
-            'Check your storage settings.';
+        : 'Could not connect to Firebase. Check your connection and try again.';
 
     if (scroll.hasClients) {
       scroll.jumpTo(0);
@@ -234,13 +189,8 @@ class _AuthForm {
       textInputAction: done == null
           ? TextInputAction.next
           : TextInputAction.done,
-      onSubmitted: done == null
-          ? null
-          : (_) => done(),
-      decoration: AuthScreenLayout.inputDecoration(
-        label: label,
-        icon: icon,
-      ),
+      onSubmitted: done == null ? null : (_) => done(),
+      decoration: AuthScreenLayout.inputDecoration(label: label, icon: icon),
     );
   }
 
@@ -250,10 +200,7 @@ class _AuthForm {
         if (i > 0) const SizedBox(height: 16),
         Text(
           AuthModel.questions[i],
-          style: const TextStyle(
-            color: Color(0xFF66594A),
-            fontSize: 15,
-          ),
+          style: const TextStyle(color: Color(0xFF66594A), fontSize: 15),
         ),
         const SizedBox(height: 8),
         field(
@@ -261,9 +208,7 @@ class _AuthForm {
           'Answer ${i + 1}',
           Icons.help_outline,
           secret: true,
-          done: i == _answers.length - 1
-              ? submit
-              : null,
+          done: i == _answers.length - 1 ? submit : null,
         ),
       ],
     ];
@@ -302,14 +247,7 @@ class AuthScreenLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Theme(
-      data: ThemeData(
-        primaryColor: const Color.fromARGB(
-          255,
-          248,
-          76,
-          2,
-        ),
-      ),
+      data: ThemeData(primaryColor: const Color.fromARGB(255, 248, 76, 2)),
       child: Scaffold(
         backgroundColor: const Color(0xFFF7E7CE),
         appBar: AppBar(
@@ -340,23 +278,19 @@ class AuthScreenLayout extends StatelessWidget {
                 ),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 440.0,
-                    ),
+                    constraints: const BoxConstraints(maxWidth: 440.0),
                     child: Card(
                       color: Colors.white,
                       elevation: 2.0,
                       shadowColor: const Color(0x331F5DA8),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(20.0),
+                        borderRadius: BorderRadius.circular(20.0),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(24.0),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment:
-                              CrossAxisAlignment.stretch,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
                               title,
@@ -379,17 +313,12 @@ class AuthScreenLayout extends StatelessWidget {
                             const SizedBox(height: 28.0),
                             if (errorMessage != null) ...[
                               Container(
-                                padding:
-                                    const EdgeInsets.all(12.0),
+                                padding: const EdgeInsets.all(12.0),
                                 decoration: BoxDecoration(
-                                  color:
-                                      const Color(0xFFFFF0ED),
-                                  borderRadius:
-                                      BorderRadius.circular(10.0),
+                                  color: const Color(0xFFFFF0ED),
+                                  borderRadius: BorderRadius.circular(10.0),
                                   border: Border.all(
-                                    color: const Color(
-                                      0xFFE8B4AA,
-                                    ),
+                                    color: const Color(0xFFE8B4AA),
                                   ),
                                 ),
                                 child: Text(
@@ -408,21 +337,16 @@ class AuthScreenLayout extends StatelessWidget {
                               child: ElevatedButton(
                                 onPressed: onSubmit,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                      const Color(0xFF1F5DA8),
+                                  backgroundColor: const Color(0xFF1F5DA8),
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(
-                                      12.0,
-                                    ),
+                                    borderRadius: BorderRadius.circular(12.0),
                                   ),
                                 ),
                                 child: onSubmit == null
                                     ? const SizedBox.square(
                                         dimension: 22,
-                                        child:
-                                            CircularProgressIndicator(
+                                        child: CircularProgressIndicator(
                                           strokeWidth: 2,
                                         ),
                                       )
@@ -430,8 +354,7 @@ class AuthScreenLayout extends StatelessWidget {
                                         submitLabel,
                                         style: const TextStyle(
                                           fontSize: 16.0,
-                                          fontWeight:
-                                              FontWeight.w600,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                               ),
@@ -439,25 +362,19 @@ class AuthScreenLayout extends StatelessWidget {
                             const SizedBox(height: 12.0),
                             if (onGuest != null)
                               TextButton.icon(
-                                onPressed: onSubmit == null
-                                    ? null
-                                    : onGuest,
+                                onPressed: onSubmit == null ? null : onGuest,
                                 icon: const Icon(
                                   Icons.person_outline,
                                   size: 20,
                                 ),
-                                label: const Text(
-                                  'Login as Guest',
-                                ),
+                                label: const Text('Login as Guest'),
                                 style: TextButton.styleFrom(
-                                  foregroundColor:
-                                      const Color(0xFF1F5DA8),
+                                  foregroundColor: const Color(0xFF1F5DA8),
                                 ),
                               ),
                             Wrap(
                               alignment: WrapAlignment.center,
-                              crossAxisAlignment:
-                                  WrapCrossAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
                                   switchPrompt,
@@ -466,9 +383,7 @@ class AuthScreenLayout extends StatelessWidget {
                                   ),
                                 ),
                                 TextButton(
-                                  onPressed: onSubmit == null
-                                      ? null
-                                      : onSwitch,
+                                  onPressed: onSubmit == null ? null : onSwitch,
                                   child: Text(switchLabel),
                                 ),
                               ],
@@ -493,30 +408,20 @@ class AuthScreenLayout extends StatelessWidget {
   }) {
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(
-        icon,
-        color: const Color(0xFF1F5DA8),
-      ),
+      prefixIcon: Icon(icon, color: const Color(0xFF1F5DA8)),
       filled: true,
       fillColor: const Color(0xFFFFFBF5),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12.0),
-        borderSide: const BorderSide(
-          color: Color(0xFFE6D5BD),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFE6D5BD)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12.0),
-        borderSide: const BorderSide(
-          color: Color(0xFFE6D5BD),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFE6D5BD)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12.0),
-        borderSide: const BorderSide(
-          color: Color(0xFF1F5DA8),
-          width: 2.0,
-        ),
+        borderSide: const BorderSide(color: Color(0xFF1F5DA8), width: 2.0),
       ),
     );
   }

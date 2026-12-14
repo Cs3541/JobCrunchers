@@ -1,16 +1,12 @@
 part of 'login.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({
-    super.key,
-    required this.auth,
-  });
+  const SignupScreen({super.key, required this.auth});
 
   final AuthModel auth;
 
   @override
-  State<SignupScreen> createState() =>
-      _SignupScreenState();
+  State<SignupScreen> createState() => _SignupScreenState();
 }
 
 class _SignupScreenState extends State<SignupScreen> {
@@ -65,7 +61,7 @@ class _SignupScreenState extends State<SignupScreen> {
       child: AuthScreenLayout(
         scroll: _form.scroll,
         title: 'Create your account',
-        description: 'Set up your profile on this device.',
+        description: 'Create an account to sync your data across devices.',
         errorMessage: _form.error,
         fields: [
           _form.field(
@@ -92,14 +88,11 @@ class _SignupScreenState extends State<SignupScreen> {
           const SizedBox(height: 6),
           const Text(
             'Use at least 8 characters.',
-            style: TextStyle(
-              color: Color(0xFF66594A),
-              fontSize: 13,
-            ),
+            style: TextStyle(color: Color(0xFF66594A), fontSize: 13),
           ),
           const SizedBox(height: 20),
           const Text(
-            'Security questions',
+            'Security questions for password changes',
             style: TextStyle(
               color: Color(0xFFB45309),
               fontSize: 18,
@@ -108,10 +101,8 @@ class _SignupScreenState extends State<SignupScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'You’ll answer these each time you sign in.',
-            style: TextStyle(
-              color: Color(0xFF66594A),
-            ),
+            'You will need these answers when changing your password.',
+            style: TextStyle(color: Color(0xFF66594A)),
           ),
           const SizedBox(height: 16),
           ..._form.questions(_create),

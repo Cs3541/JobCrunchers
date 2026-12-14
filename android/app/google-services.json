@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "651522100636",
+    "project_id": "job-crunchers",
+    "storage_bucket": "job-crunchers.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:651522100636:android:522a5eb97fe07dd6e64c59",
+        "android_client_info": {
+          "package_name": "com.android.application"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBymksxheHhcYXd1anAeTVwDIX0aZ8r97s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:651522100636:android:bfb26fbdcffe9674e64c59",
+        "android_client_info": {
+          "package_name": "com.example.job_crunchers"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBymksxheHhcYXd1anAeTVwDIX0aZ8r97s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
