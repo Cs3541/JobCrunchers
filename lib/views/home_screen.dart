@@ -7,6 +7,8 @@ import '../models/job_seeker_profile.dart';
 import '../models/salary.dart';
 import 'calendar_page.dart';
 import 'profile_screen.dart';
+import '../views/jobs_info_page.dart';
+import '../models/favorites_store.dart';
 
 enum _SearchFilterMode { all, title, city }
 enum _SortMetric { salary, aiRisk }
@@ -59,13 +61,13 @@ class _HomeScreenState extends State<HomeScreen> {
   List<String> _availableSkills = <String>[];
   final Set<String> _selectedSkills = <String>{};
   final Set<String> _deletedSkills = <String>{};
-  final Map<String, String> _renamedSkills = <String, String>{};
+  final FavoritesStore _favorites = FavoritesStore();
 
   Future<void> _loadSkillsFromDb() async {
     final dbSkills = await Job.fetchAvailablePrimarySkills();
     final merged = <String>{
       ...dbSkills.where((s) => !_deletedSkills.contains(s)),
-      ..._renamedSkills.values.where((s) => !_deletedSkills.contains(s)),
+      //..._renamedSkills.values.where((s) => !_deletedSkills.contains(s)),
     };
     if (!mounted) return;
     setState(() {
@@ -73,67 +75,43 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _openJobsInformation() {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) => JobsInformationPage(
+        favorites: _favorites,
+      ),
+    ),
+  );
+}
+
   void _addCustomSkill(String input) {
     final skill = input.trim();
     if (skill.isEmpty) return;
 
-    _deletedSkills.remove(skill);
-    setState(() {
-      if (!_availableSkills.any((s) => s.toLowerCase() == skill.toLowerCase())) {
-        _availableSkills = [..._availableSkills, skill]..sort();
-      }
-      _selectedSkills.add(skill);
-      _newSkillController.clear();
-      _resultsFuture = _fetchFilteredItems();
-    });
-  }
-
-  Future<void> _editSkill(String existingSkill) async {
-    final controller = TextEditingController(text: existingSkill);
-    final updated = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Edit skill'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Skill name'),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+    _deletedSkills.removeWhere((d) => d.toLowerCase() == skill.toLowerCase());
+    final alreadyExists = _availableSkills.any(
+      (s) => s.toLowerCase() == skill.toLowerCase(),
     );
-    controller.dispose();
-
-    if (updated == null || updated.isEmpty || updated == existingSkill) return;
+    final canonicalSkill = _availableSkills.firstWhere(
+      (s) => s.toLowerCase() == skill.toLowerCase(),
+      orElse: () => skill,
+    );
 
     setState(() {
-      _renamedSkills[existingSkill] = updated;
-      final idx = _availableSkills.indexOf(existingSkill);
-      if (idx != -1) {
-        _availableSkills[idx] = updated;
-        _availableSkills.sort();
+      if (!alreadyExists) {
+        _availableSkills = [..._availableSkills, skill]
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
       }
-      if (_selectedSkills.remove(existingSkill)) {
-        _selectedSkills.add(updated);
-      }
+      _selectedSkills.add(canonicalSkill);
+      _newSkillController.clear();
       _resultsFuture = _fetchFilteredItems();
     });
   }
 
   void _deleteSkill(String skill) {
     setState(() {
-      _deletedSkills.add(skill);
+      _deletedSkills.add(skill.toLowerCase());
       _selectedSkills.remove(skill);
       _availableSkills.remove(skill);
       _resultsFuture = _fetchFilteredItems();
@@ -146,6 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _resultsFuture = _fetchFilteredItems();
     _loadSkillsFromDb();
     widget.eventStore.addListener(_eventsChanged);
+    _favorites.initialize();
   }
 
   @override
@@ -166,6 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _newSkillController.dispose();
     widget.eventStore.removeListener(_eventsChanged);
     super.dispose();
+    _favorites.dispose();
   }
 
   void _refreshResults() {
@@ -239,14 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return null;
   }
 
-  List<String> _querySkillFilters() {
-    final reverseRenamed = <String, String>{
-      for (final entry in _renamedSkills.entries) entry.value: entry.key,
-    };
-    return _selectedSkills
-        .map((selected) => reverseRenamed[selected] ?? selected)
-        .toList();
-  }
+  List<String> _querySkillFilters() => _selectedSkills.toList();
 
   double? _parseSalary(dynamic value) {
     if (value == null) return null;
@@ -376,6 +349,23 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => _scheduleInterview(item),
               icon: const Icon(Icons.event_available_outlined),
             ),
+            IconButton(
+              tooltip: _favorites.isAiJobFavorite(item.id)
+                  ? 'Remove favorite'
+                  : 'Save favorite',
+              onPressed: () async {
+                await _favorites.toggleAiJob(item.id);
+                if (mounted) setState(() {});
+              },
+              icon: Icon(
+                _favorites.isAiJobFavorite(item.id)
+                    ? Icons.star
+                    : Icons.star_border,
+                color: _favorites.isAiJobFavorite(item.id)
+                    ? Colors.amber
+                    : null,
+              ),
+            ),
           ],
         ),
       );
@@ -386,7 +376,28 @@ class _HomeScreenState extends State<HomeScreen> {
         key: ValueKey('salary-${item.id}'),
         title: Text(item.jobTitle),
         subtitle: Text('$place · ${item.company}'),
-        trailing: Text(salaryLabel),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(salaryLabel),
+            IconButton(
+              icon: Icon(
+                _favorites.isSalaryJobFavorite(item.id)
+                    ? Icons.star
+                    : Icons.star_border,
+                color: _favorites.isSalaryJobFavorite(item.id)
+                    ? Colors.amber
+                    : null,
+              ),
+              onPressed: () async {
+                await _favorites.toggleSalaryJob(item.id);
+                if (mounted) {
+                  setState(() {});
+                }
+              },
+            ),
+          ],
+        ),
       );
     }
 
@@ -764,6 +775,9 @@ class _HomeScreenState extends State<HomeScreen> {
       tooltip: 'Menu',
       onSelected: (value) {
         switch (value) {
+          case 'jobs':
+            _openJobsInformation();
+            break;
           case 'profile':
             _openProfile();
             break;
@@ -773,113 +787,126 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       },
       itemBuilder: (context) => [
-        const PopupMenuItem(value: 'profile', child: Text('Profile')),
-        const PopupMenuItem(value: 'logout', child: Text('Log out')),
+        const PopupMenuItem(
+          value: 'jobs',
+          child: Row(
+            children: [
+              Icon(Icons.work_outline),
+              SizedBox(width: 10),
+              Text('Jobs Information'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'profile',
+          child: Row(
+            children: [
+              Icon(Icons.person_outline),
+              SizedBox(width: 10),
+              Text('Profile'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'logout',
+          child: Row(
+            children: [
+              Icon(Icons.logout),
+              SizedBox(width: 10),
+              Text('Log out'),
+            ],
+          ),
+        ),
       ],
       icon: const Icon(Icons.more_vert),
     );
-  }
+  } 
 
   Widget _skillFilterPanel(BuildContext context) {
-  final demandBySkill = <String, int>{};
+    final demandBySkill = <String, int>{};
 
-  return Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              'Skills & Demand',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const Spacer(),
-            if (_selectedSkills.isNotEmpty)
-              TextButton(
-                onPressed: () {
-                  setState(() => _selectedSkills.clear());
-                  _refreshResults();
-                },
-                child: const Text('Clear selection'),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Skills & Demand',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
               ),
-          ],
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _newSkillController,
-                decoration: const InputDecoration(
-                  hintText: 'Add a custom skill to compare or filter',
-                  isDense: true,
+              const Spacer(),
+              if (_selectedSkills.isNotEmpty)
+                TextButton(
+                  onPressed: () {
+                    setState(() => _selectedSkills.clear());
+                    _refreshResults();
+                  },
+                  child: const Text('Clear selection'),
                 ),
-                onSubmitted: _addCustomSkill,
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _newSkillController,
+                  decoration: const InputDecoration(
+                    hintText: 'Add a custom skill to compare or filter',
+                    isDense: true,
+                  ),
+                  onSubmitted: _addCustomSkill,
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                onPressed: () => _addCustomSkill(_newSkillController.text),
+                icon: const Icon(Icons.add),
+                label: const Text('Add'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_availableSkills.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _availableSkills.map((skill) {
+                  final isSelected = _selectedSkills.contains(skill);
+                  final demandScore = demandBySkill[skill];
+                  final chipLabel =
+                      demandScore != null ? '$skill · $demandScore' : skill;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InputChip(
+                      selected: isSelected,
+                      label: Text(chipLabel),
+                      onSelected: (selected) {
+                        setState(() {
+                          if (selected) {
+                            _selectedSkills.add(skill);
+                          } else {
+                            _selectedSkills.remove(skill);
+                          }
+                        });
+                        _refreshResults();
+                      },
+                      onDeleted: () => _deleteSkill(skill),
+                      deleteIcon: const Icon(Icons.close, size: 16),
+                      deleteButtonTooltipMessage: 'Delete $skill',
+                    ),
+                  );
+                }).toList(),
               ),
             ),
-            const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              onPressed: () => _addCustomSkill(_newSkillController.text),
-              icon: const Icon(Icons.add),
-              label: const Text('Add'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (_availableSkills.isNotEmpty)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: _availableSkills.map((skill) {
-                final isSelected = _selectedSkills.contains(skill);
-                final demandScore = demandBySkill[skill];
-                final chipLabel = demandScore != null
-                    ? '$skill · $demandScore'
-                    : skill;
-
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: InputChip(
-                    selected: isSelected,
-                    label: Text(chipLabel),
-                    onSelected: (selected) {
-                      setState(() {
-                        if (selected) {
-                          _selectedSkills.add(skill);
-                        } else {
-                          _selectedSkills.remove(skill);
-                        }
-                      });
-                      _refreshResults();
-                    },
-                    onDeleted: () => _deleteSkill(skill),
-                    deleteIcon: const Icon(Icons.close, size: 16),
-                    deleteButtonTooltipMessage: 'Delete $skill',
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        if (_availableSkills.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            children: _availableSkills
-                .take(6)
-                .map(
-                  (skill) => ActionChip(
-                    avatar: const Icon(Icons.edit_outlined, size: 16),
-                    label: Text('Edit $skill'),
-                    onPressed: () => _editSkill(skill),
-                  ),
-                )
-                .toList(),
-          ),
-      ],
-    ),
-  );
-}
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
