@@ -73,6 +73,41 @@ class Job {
     );
   }
 
+  static Future<List<String>> fetchAvailablePrimarySkills() async {
+  final db = await AppDatabase.instance;
+  final List<Map<String, Object?>> rows = await db.rawQuery('''
+    SELECT primary_skill, MAX(skill_demand_score) AS max_demand
+    FROM future_jobs
+    WHERE primary_skill IS NOT NULL AND TRIM(primary_skill) != ''
+    GROUP BY LOWER(TRIM(primary_skill))
+    ORDER BY max_demand DESC, primary_skill ASC
+  ''');
+  return rows
+      .map((r) => (r['primary_skill'] as String).trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+}
+
+static Future<List<Job>> searchBySkills(List<String> skills) async {
+  final cleaned = skills
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (cleaned.isEmpty) {
+    return fetchAllJobs();
+  }
+
+  final db = await AppDatabase.instance;
+  final placeholders = List.filled(cleaned.length, '?').join(', ');
+  final List<Map<String, Object?>> maps = await db.query(
+    'future_jobs',
+    where: 'TRIM(primary_skill) COLLATE NOCASE IN ($placeholders)',
+    whereArgs: cleaned,
+    orderBy: 'skill_demand_score DESC',
+  );
+  return List.generate(maps.length, (i) => Job.fromMap(maps[i]));
+}
+
   static Future<List<Job>> fetchAllJobs() async {
     final db = await AppDatabase.instance;
     final List<Map<String, Object?>> maps = await db.query('future_jobs');
