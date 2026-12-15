@@ -50,115 +50,11 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime? _expandedDate;
   Object? _lastEventSyncError;
   late Future<List<Job>> _jobs;
-  List<String> _availableSkills = <String>[];
-  final Set<String> _selectedSkills = <String>{};
-  final Set<String> _deletedSkills = <String>{};
-  final Map<String, String> _renamedSkills = <String, String>{};
-  final TextEditingController _newSkillController = TextEditingController();
 
-  String _displaySkillName(String rawSkill) {
-  return _renamedSkills[rawSkill] ?? rawSkill;
-}
-
-Future<void> _loadSkillsFromDb() async {
-  final dbSkills = await Job.fetchAvailablePrimarySkills();
-  final merged = <String>{
-    ...dbSkills.where((s) => !_deletedSkills.contains(s)),
-    ..._renamedSkills.values.where((s) => !_deletedSkills.contains(s)),
-  };
-  if (!mounted) return;
-  setState(() {
-    _availableSkills = merged.toList()..sort();
-  });
-}
-
-void _refreshResults() {
-  setState(() {
-    _jobs = widget.loadJobs();
-  });
-}
-
-void _addCustomSkill(String input) {
-  final skill = input.trim();
-  if (skill.isEmpty) return;
-
-  _deletedSkills.remove(skill);
-  setState(() {
-    if (!_availableSkills.any((s) => s.toLowerCase() == skill.toLowerCase())) {
-      _availableSkills = [..._availableSkills, skill]..sort();
-    }
-    _selectedSkills.add(skill);
-    _newSkillController.clear();
-  });
-  _refreshResults();
-}
-
-List<String> _querySkillFilters() {
-  final reverseRenamed = <String, String>{
-    for (final entry in _renamedSkills.entries) entry.value: entry.key,
-  };
-  return _selectedSkills
-      .map((selected) => reverseRenamed[selected] ?? selected)
-      .toList();
-}
-
-Future<void> _editSkill(String existingSkill) async {
-  final controller = TextEditingController(text: existingSkill);
-  final updated = await showDialog<String>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Edit skill'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: 'Skill name'),
-        onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () =>
-              Navigator.of(dialogContext).pop(controller.text.trim()),
-          child: const Text('Save'),
-        ),
-      ],
-    ),
-  );
-  controller.dispose();
-
-  if (updated == null || updated.isEmpty || updated == existingSkill) return;
-
-  setState(() {
-    _renamedSkills[existingSkill] = updated;
-    final idx = _availableSkills.indexOf(existingSkill);
-    if (idx != -1) {
-      _availableSkills[idx] = updated;
-      _availableSkills.sort();
-    }
-    if (_selectedSkills.remove(existingSkill)) {
-      _selectedSkills.add(updated);
-    }
-  });
-  _refreshResults();
-}
-
-void _deleteSkill(String skill) {
-  setState(() {
-    _deletedSkills.add(skill);
-    _selectedSkills.remove(skill);
-    _availableSkills.remove(skill);
-  });
-  _refreshResults();
-}
-
-    @override
+  @override
   void initState() {
     super.initState();
     _jobs = widget.loadJobs();
-    _loadSkillsFromDb();
     widget.eventStore.addListener(_eventsChanged);
   }
 
@@ -178,7 +74,6 @@ void _deleteSkill(String skill) {
   void dispose() {
     _searchController.dispose();
     widget.eventStore.removeListener(_eventsChanged);
-    _newSkillController.dispose();
     super.dispose();
   }
 
