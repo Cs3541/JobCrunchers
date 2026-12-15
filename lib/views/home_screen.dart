@@ -8,6 +8,10 @@ import '../models/salary.dart';
 import 'calendar_page.dart';
 import 'profile_screen.dart';
 
+enum _SearchFilterMode { all, title, city }
+enum _SortMetric { salary, aiRisk }
+enum _SortDirection { ascending, descending }
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -41,14 +45,106 @@ class _HomeScreenState extends State<HomeScreen> {
     'Fri',
     'Sat',
   ];
+
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _newSkillController = TextEditingController();
+
   DateTime? _expandedDate;
   Object? _lastEventSyncError;
-  late Future<List<Job>> _jobs;
+  String _activeSearchKeyword = '';
+  _SearchFilterMode _searchFilterMode = _SearchFilterMode.all;
+  _SortMetric _sortMetric = _SortMetric.salary;
+  _SortDirection _sortDirection = _SortDirection.descending;
+  late Future<List<dynamic>> _resultsFuture;
+  List<String> _availableSkills = <String>[];
+  final Set<String> _selectedSkills = <String>{};
+  final Set<String> _deletedSkills = <String>{};
+  final Map<String, String> _renamedSkills = <String, String>{};
+
+  Future<void> _loadSkillsFromDb() async {
+    final dbSkills = await Job.fetchAvailablePrimarySkills();
+    final merged = <String>{
+      ...dbSkills.where((s) => !_deletedSkills.contains(s)),
+      ..._renamedSkills.values.where((s) => !_deletedSkills.contains(s)),
+    };
+    if (!mounted) return;
+    setState(() {
+      _availableSkills = merged.toList()..sort();
+    });
+  }
+
+  void _addCustomSkill(String input) {
+    final skill = input.trim();
+    if (skill.isEmpty) return;
+
+    _deletedSkills.remove(skill);
+    setState(() {
+      if (!_availableSkills.any((s) => s.toLowerCase() == skill.toLowerCase())) {
+        _availableSkills = [..._availableSkills, skill]..sort();
+      }
+      _selectedSkills.add(skill);
+      _newSkillController.clear();
+      _resultsFuture = _fetchFilteredItems();
+    });
+  }
+
+  Future<void> _editSkill(String existingSkill) async {
+    final controller = TextEditingController(text: existingSkill);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit skill'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Skill name'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (updated == null || updated.isEmpty || updated == existingSkill) return;
+
+    setState(() {
+      _renamedSkills[existingSkill] = updated;
+      final idx = _availableSkills.indexOf(existingSkill);
+      if (idx != -1) {
+        _availableSkills[idx] = updated;
+        _availableSkills.sort();
+      }
+      if (_selectedSkills.remove(existingSkill)) {
+        _selectedSkills.add(updated);
+      }
+      _resultsFuture = _fetchFilteredItems();
+    });
+  }
+
+  void _deleteSkill(String skill) {
+    setState(() {
+      _deletedSkills.add(skill);
+      _selectedSkills.remove(skill);
+      _availableSkills.remove(skill);
+      _resultsFuture = _fetchFilteredItems();
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    _jobs = widget.loadJobs();
+    _resultsFuture = _fetchFilteredItems();
+    _loadSkillsFromDb();
     widget.eventStore.addListener(_eventsChanged);
   }
 
@@ -56,7 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.loadJobs != widget.loadJobs) {
-      _jobs = widget.loadJobs();
+      _resultsFuture = _fetchFilteredItems();
     }
     if (oldWidget.eventStore != widget.eventStore) {
       oldWidget.eventStore.removeListener(_eventsChanged);
@@ -66,8 +162,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
+    _newSkillController.dispose();
     widget.eventStore.removeListener(_eventsChanged);
     super.dispose();
+  }
+
+  void _refreshResults() {
+    setState(() {
+      _resultsFuture = _fetchFilteredItems();
+    });
   }
 
   void _eventsChanged() {
@@ -109,6 +213,184 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _expandedDate = DateUtils.dateOnly(date);
     });
+  }
+
+  String? _rawLocation(dynamic item) {
+    if (item is Salary) {
+      final city = item.city?.trim();
+      if (city != null && city.isNotEmpty) return city;
+      final loc = item.location?.trim();
+      return (loc == null || loc.isEmpty) ? null : loc;
+    }
+    if (item is Job) {
+      final country = item.country.trim();
+      return country.isEmpty ? null : country;
+    }
+    return null;
+  }
+
+  double? _salarySortValue(dynamic item) {
+    if (item is Salary) {
+      return _parseSalary(item.salaryMax) ?? _parseSalary(item.salaryMin);
+    }
+    if (item is Job) {
+      return _parseSalary(item.salary);
+    }
+    return null;
+  }
+
+  List<String> _querySkillFilters() {
+    final reverseRenamed = <String, String>{
+      for (final entry in _renamedSkills.entries) entry.value: entry.key,
+    };
+    return _selectedSkills
+        .map((selected) => reverseRenamed[selected] ?? selected)
+        .toList();
+  }
+
+  double? _parseSalary(dynamic value) {
+    if (value == null) return null;
+    if (value is num) {
+      return value.isFinite && value > 0 ? value.toDouble() : null;
+    }
+    if (value is String) {
+      final cleaned = value.replaceAll(RegExp(r'[^0-9.]'), '');
+      if (cleaned.isEmpty) return null;
+      final parsed = double.tryParse(cleaned);
+      return (parsed != null && parsed.isFinite && parsed > 0) ? parsed : null;
+    }
+    return null;
+  }
+
+  Future<List<dynamic>> _fetchFilteredItems() async {
+    final trimmed = _activeSearchKeyword.trim();
+
+    if (_sortMetric == _SortMetric.aiRisk) {
+      final ascending = _sortDirection == _SortDirection.ascending;
+      List<Job> jobs = await Job.searchByTitleOrCountryOrderedByAiRisk(
+        trimmed,
+        ascending: ascending,
+      );
+
+      if (_selectedSkills.isNotEmpty) {
+        final skillJobs = await Job.searchBySkills(_querySkillFilters());
+        final allowedIds = skillJobs.map((j) => j.id).toSet();
+        jobs = jobs.where((j) => allowedIds.contains(j.id)).toList();
+      }
+
+      final filteredJobs = jobs.where((j) => _rawLocation(j) != null).toList()
+        ..sort((a, b) => ascending
+            ? a.aiRiskScore.compareTo(b.aiRiskScore)
+            : b.aiRiskScore.compareTo(a.aiRiskScore));
+
+      return filteredJobs;
+    }
+
+    late List<Job> jobs;
+    late final List<Salary> salaries;
+
+    if (trimmed.isEmpty) {
+      jobs = await widget.loadJobs();
+      salaries = await Salary.fetchAllSalaries();
+    } else if (_searchFilterMode == _SearchFilterMode.city) {
+      jobs = await Job.searchByCountry(trimmed);
+      salaries = await Salary.searchByCity(trimmed);
+    } else if (_searchFilterMode == _SearchFilterMode.title) {
+      jobs = await Job.searchByTitle(trimmed);
+      salaries = await Salary.searchByCompanyAndJobTitle('', trimmed);
+    } else {
+      jobs = await Job.searchByTitleOrCountry(trimmed);
+      salaries = await Salary.searchByJobTitleOrCity(trimmed);
+    }
+
+    if (_selectedSkills.isNotEmpty) {
+      final skillJobs = await Job.searchBySkills(_querySkillFilters());
+      final allowedIds = skillJobs.map((j) => j.id).toSet();
+      jobs = jobs.where((j) => allowedIds.contains(j.id)).toList();
+    }
+
+    final combined = <dynamic>[
+      ...salaries.where((s) => _rawLocation(s) != null),
+      ...jobs.where((j) => _rawLocation(j) != null),
+    ];
+
+    combined.sort((a, b) {
+      final aSal = _salarySortValue(a);
+      final bSal = _salarySortValue(b);
+
+      if (aSal == null && bSal == null) return 0;
+      if (aSal == null) return 1;
+      if (bSal == null) return -1;
+
+      return _sortDirection == _SortDirection.descending
+          ? bSal.compareTo(aSal)
+          : aSal.compareTo(bSal);
+    });
+
+    return combined;
+  }
+
+  Widget _resultTile(dynamic item) {
+    final place = _rawLocation(item);
+    if (place == null) return const SizedBox.shrink();
+
+    final salaryVal = _salarySortValue(item);
+    final salaryLabel =
+        salaryVal == null ? 'Salary not listed' : '\$${salaryVal.round()}';
+
+    if (item is Job) {
+      final isAiRiskSort = _sortMetric == _SortMetric.aiRisk;
+      final aiRiskLabel = 'AI Risk: ${item.aiRiskScore.toStringAsFixed(1)}';
+      final trailingPrimary = isAiRiskSort ? aiRiskLabel : salaryLabel;
+      final trailingSecondary = isAiRiskSort ? salaryLabel : aiRiskLabel;
+
+      return ListTile(
+        key: ValueKey('job-${item.id}'),
+        onTap: () => _scheduleInterview(item),
+        title: Text(item.jobTitle),
+        subtitle: Text(
+          '$place · ${item.primarySkill} (Demand ${item.skillDemandScore}) · ${item.experienceLevel}',
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  trailingPrimary,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                Text(
+                  trailingSecondary,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Schedule interview for ${item.jobTitle}',
+              onPressed: () => _scheduleInterview(item),
+              icon: const Icon(Icons.event_available_outlined),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (item is Salary) {
+      return ListTile(
+        key: ValueKey('salary-${item.id}'),
+        title: Text(item.jobTitle),
+        subtitle: Text('$place · ${item.company}'),
+        trailing: Text(salaryLabel),
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 
   Widget _calendarButton(BuildContext context) {
@@ -280,8 +562,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               Expanded(
                 child: Text(
-                  '${_weekdayNames[date.weekday % 7]}, '
-                  '${date.month}/${date.day}/${date.year}',
+                  '${_weekdayNames[date.weekday % 7]}, ' '${date.month}/${date.day}/${date.year}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge,
@@ -316,26 +597,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       );
                     },
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _jobTile(Job job) {
-    return ListTile(
-      key: ValueKey('job-${job.id}'),
-      onTap: () => _scheduleInterview(job),
-      title: Text(job.jobTitle),
-      subtitle: Text('${job.country} · ${job.experienceLevel} · ${job.year}'),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('\$${job.salary.round()}'),
-          IconButton(
-            tooltip: 'Schedule interview for ${job.jobTitle}',
-            onPressed: () => _scheduleInterview(job),
-            icon: const Icon(Icons.event_available_outlined),
           ),
         ],
       ),
@@ -382,76 +643,118 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _salaryTile(Salary salary) {
-    final location = salary.location;
-    return ListTile(
-      title: Text(salary.jobTitle),
-      subtitle: Text(
-        location == null ? salary.company : '${salary.company} · $location',
-      ),
-      trailing: Text(
-        salary.salaryMin == null || salary.salaryMax == null
-            ? 'Not listed'
-            : '\$${salary.salaryMin} - \$${salary.salaryMax}',
-      ),
+  Widget _filterAndSortControls(BuildContext context) {
+    final isAscending = _sortDirection == _SortDirection.ascending;
+    final metricLabel =
+        _sortMetric == _SortMetric.aiRisk ? 'AI Risk' : 'Salary';
+    final scopeIcon = switch (_searchFilterMode) {
+      _SearchFilterMode.all => Icons.filter_list,
+      _SearchFilterMode.title => Icons.work_outline,
+      _SearchFilterMode.city => Icons.location_city,
+    };
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PopupMenuButton<_SearchFilterMode>(
+          tooltip: 'Filter by title or city',
+          initialValue: _searchFilterMode,
+          icon: Icon(scopeIcon),
+          onSelected: (mode) {
+            setState(() => _searchFilterMode = mode);
+            _refreshResults();
+          },
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: _SearchFilterMode.all,
+              child: Text('Title or city'),
+            ),
+            PopupMenuItem(
+              value: _SearchFilterMode.title,
+              child: Text('Title only'),
+            ),
+            PopupMenuItem(
+              value: _SearchFilterMode.city,
+              child: Text('City only'),
+            ),
+          ],
+        ),
+        const SizedBox(width: 4),
+        PopupMenuButton<_SortMetric>(
+          tooltip: 'Sort metric',
+          initialValue: _sortMetric,
+          onSelected: (metric) {
+            setState(() => _sortMetric = metric);
+            _refreshResults();
+          },
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: _SortMetric.salary,
+              child: Text('Sort by Salary'),
+            ),
+            PopupMenuItem(
+              value: _SortMetric.aiRisk,
+              child: Text('Sort by AI Risk'),
+            ),
+          ],
+          child: Chip(
+            label: Text(metricLabel),
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton.filledTonal(
+          tooltip: isAscending
+              ? 'Sorting $metricLabel: Ascending (Low → High)'
+              : 'Sorting $metricLabel: Descending (High → Low)',
+          onPressed: () {
+            setState(() {
+              _sortDirection = isAscending
+                  ? _SortDirection.descending
+                  : _SortDirection.ascending;
+            });
+            _refreshResults();
+          },
+          icon: Icon(
+            isAscending ? Icons.arrow_upward : Icons.arrow_downward,
+          ),
+        ),
+      ],
     );
   }
 
-  Widget searchBar(BuildContext context, {double width = 400}) {
+  Widget searchBar(BuildContext context, {double? width}) {
+    final hint = switch (_searchFilterMode) {
+      _SearchFilterMode.all => 'Search job titles or cities',
+      _SearchFilterMode.title => 'Search job titles',
+      _SearchFilterMode.city => 'Search by city',
+    };
+
     return SizedBox(
       width: width,
-      child: TextField(
-        decoration: InputDecoration(
-          hintText: 'Search job titles',
-          prefixIcon: const Icon(Icons.search),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide.none,
-          ),
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceContainer,
-        ),
-        onSubmitted: (keyword) async {
-          try {
-            final jobs = await Job.searchByTitle(keyword);
-            final salaries = await Salary.searchByCompanyAndJobTitle(
-              '',
-              keyword,
-            );
-            if (!context.mounted) return;
-
-            final results = [
-              ...salaries.map(_salaryTile),
-              ...jobs.map(_jobTile),
-            ];
-            showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Search Results'),
-                content: SizedBox(
-                  width: double.maxFinite,
-                  child: results.isEmpty
-                      ? const Text('No matching jobs found.')
-                      : ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: results.length,
-                          itemBuilder: (context, index) => results[index],
-                        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: hint,
+                prefixIcon: const Icon(Icons.search),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide.none,
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
-                  ),
-                ],
+                filled: true,
+                fillColor: Theme.of(context).colorScheme.surfaceContainer,
               ),
-            );
-          } on Exception catch (error) {
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text('Search failed: $error')));
-          }
-        },
+              onSubmitted: (keyword) {
+                setState(() => _activeSearchKeyword = keyword.trim());
+                _refreshResults();
+              },
+            ),
+          ),
+          const SizedBox(width: 6),
+          _filterAndSortControls(context),
+        ],
       ),
     );
   }
@@ -476,6 +779,107 @@ class _HomeScreenState extends State<HomeScreen> {
       icon: const Icon(Icons.more_vert),
     );
   }
+
+  Widget _skillFilterPanel(BuildContext context) {
+  final demandBySkill = <String, int>{};
+
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Skills & Demand',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const Spacer(),
+            if (_selectedSkills.isNotEmpty)
+              TextButton(
+                onPressed: () {
+                  setState(() => _selectedSkills.clear());
+                  _refreshResults();
+                },
+                child: const Text('Clear selection'),
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _newSkillController,
+                decoration: const InputDecoration(
+                  hintText: 'Add a custom skill to compare or filter',
+                  isDense: true,
+                ),
+                onSubmitted: _addCustomSkill,
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: () => _addCustomSkill(_newSkillController.text),
+              icon: const Icon(Icons.add),
+              label: const Text('Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_availableSkills.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _availableSkills.map((skill) {
+                final isSelected = _selectedSkills.contains(skill);
+                final demandScore = demandBySkill[skill];
+                final chipLabel = demandScore != null
+                    ? '$skill · $demandScore'
+                    : skill;
+
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: InputChip(
+                    selected: isSelected,
+                    label: Text(chipLabel),
+                    onSelected: (selected) {
+                      setState(() {
+                        if (selected) {
+                          _selectedSkills.add(skill);
+                        } else {
+                          _selectedSkills.remove(skill);
+                        }
+                      });
+                      _refreshResults();
+                    },
+                    onDeleted: () => _deleteSkill(skill),
+                    deleteIcon: const Icon(Icons.close, size: 16),
+                    deleteButtonTooltipMessage: 'Delete $skill',
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        if (_availableSkills.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            children: _availableSkills
+                .take(6)
+                .map(
+                  (skill) => ActionChip(
+                    avatar: const Icon(Icons.edit_outlined, size: 16),
+                    label: Text('Edit $skill'),
+                    onPressed: () => _editSkill(skill),
+                  ),
+                )
+                .toList(),
+          ),
+      ],
+    ),
+  );
+}
 
   @override
   Widget build(BuildContext context) {
@@ -543,12 +947,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+                  _skillFilterPanel(context),
                   Expanded(
                     child: Padding(
                       key: const Key('homeJobList'),
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: FutureBuilder<List<Job>>(
-                        future: _jobs,
+                      child: FutureBuilder<List<dynamic>>(
+                        future: _resultsFuture,
                         builder: (context, snapshot) {
                           if (snapshot.connectionState ==
                               ConnectionState.waiting) {
@@ -561,15 +966,20 @@ class _HomeScreenState extends State<HomeScreen> {
                             return Text('Database error: ${snapshot.error}');
                           }
 
-                          final jobs = snapshot.data ?? const <Job>[];
-                          if (jobs.isEmpty) {
-                            return const Text('No jobs found');
+                          final items = snapshot.data ?? const <dynamic>[];
+                          if (items.isEmpty) {
+                            return const Text(
+                              'No matching jobs or salaries found',
+                            );
                           }
 
                           return ListView.builder(
-                            itemCount: jobs.length,
+                            padding: const EdgeInsets.only(
+                              bottom: _collapsedWeekHeight + 16,
+                            ),
+                            itemCount: items.length,
                             itemBuilder: (context, index) =>
-                                _jobTile(jobs[index]),
+                                _resultTile(items[index]),
                           );
                         },
                       ),
@@ -612,7 +1022,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
 class _ScheduleInterviewDialog extends StatefulWidget {
   const _ScheduleInterviewDialog({required this.jobTitle});
 

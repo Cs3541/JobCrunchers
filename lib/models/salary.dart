@@ -54,6 +54,29 @@ class Salary {
     });
   }
 
+  static Future<List<Salary>> searchByJobTitleOrCity(String query) async {
+    final db = await AppDatabase.instance;
+    final q = '%${query.trim()}%';
+    final List<Map<String, Object?>> maps = await db.query(
+      'salaries',
+      where:
+          'job_title LIKE ? COLLATE NOCASE OR city LIKE ? COLLATE NOCASE OR location LIKE ? COLLATE NOCASE',
+      whereArgs: [q, q, q],
+    );
+    return List.generate(maps.length, (i) => Salary.fromMap(maps[i]));
+  }
+
+  static Future<List<Salary>> searchByCity(String cityQuery) async {
+    final db = await AppDatabase.instance;
+    final q = '%${cityQuery.trim()}%';
+    final List<Map<String, Object?>> maps = await db.query(
+      'salaries',
+      where: '(city LIKE ? COLLATE NOCASE OR location LIKE ? COLLATE NOCASE)',
+      whereArgs: [q, q],
+    );
+    return List.generate(maps.length, (i) => Salary.fromMap(maps[i]));
+  }
+
   static Future<List<Salary>> fetchSalariesByJobTitle(String jobTitle) async {
     final db = await AppDatabase.instance;
     final List<Map<String, Object?>> maps = await db.query(
