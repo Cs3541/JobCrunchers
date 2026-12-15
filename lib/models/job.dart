@@ -35,6 +35,53 @@ class Job {
     required this.aiRiskCategory,
   });
 
+  static Future<List<Job>> searchByCountry(String country) async {
+    final db = await AppDatabase.instance;
+    final List<Map<String, Object?>> maps = await db.query(
+      'future_jobs',
+      where: 'country LIKE ? COLLATE NOCASE',
+      whereArgs: ['%${country.trim()}%'],
+    );
+    return List.generate(maps.length, (i) => Job.fromMap(maps[i]));
+  }
+
+  static Future<List<Job>> searchByTitleOrCountry(String query) async {
+  final db = await AppDatabase.instance;
+  final q = '%${query.trim()}%';
+  final List<Map<String, Object?>> maps = await db.query(
+    'future_jobs',
+    where: 'job_title LIKE ? COLLATE NOCASE OR country LIKE ? COLLATE NOCASE',
+    whereArgs: [q, q],
+  );
+  return List.generate(maps.length, (i) => Job.fromMap(maps[i]));
+  }
+
+  static Future<List<Job>> searchByTitleOrCountryOrderedByAiRisk(
+  String query, {
+  required bool ascending,
+}) async {
+  final db = await AppDatabase.instance;
+  final trimmed = query.trim();
+  final orderBy = ascending ? 'ai_risk_score ASC' : 'ai_risk_score DESC';
+
+  if (trimmed.isEmpty) {
+    final List<Map<String, Object?>> maps = await db.query(
+      'future_jobs',
+      orderBy: orderBy,
+    );
+    return List.generate(maps.length, (i) => Job.fromMap(maps[i]));
+  }
+
+  final q = '%$trimmed%';
+  final List<Map<String, Object?>> maps = await db.query(
+    'future_jobs',
+    where: 'job_title LIKE ? COLLATE NOCASE OR country LIKE ? COLLATE NOCASE',
+    whereArgs: [q, q],
+    orderBy: orderBy,
+  );
+  return List.generate(maps.length, (i) => Job.fromMap(maps[i]));
+  }
+
   factory Job.fromMap(Map<String, Object?> map) {
     return Job(
       id: map['id'] as int,
