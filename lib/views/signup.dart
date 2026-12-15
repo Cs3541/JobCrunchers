@@ -88,21 +88,21 @@ class _SignupScreenState extends State<SignupScreen> {
           const SizedBox(height: 6),
           const Text(
             'Use at least 8 characters.',
-            style: TextStyle(color: Color(0xFF66594A), fontSize: 13),
+            style: TextStyle(color: Color(0xFF555555), fontSize: 13),
           ),
           const SizedBox(height: 20),
           const Text(
-            'Security questions for password changes',
+            'Security questions for password recovery',
             style: TextStyle(
-              color: Color(0xFFB45309),
+              color: Colors.black,
               fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 6),
           const Text(
-            'You will need these answers when changing your password.',
-            style: TextStyle(color: Color(0xFF66594A)),
+            'You will need these answers when recovering your password.',
+            style: TextStyle(color: Color(0xFF555555)),
           ),
           const SizedBox(height: 16),
           ..._form.questions(_create),

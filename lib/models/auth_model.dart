@@ -345,7 +345,6 @@ class AuthModel {
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,
-    required List<String> answers,
   }) async {
     if (currentPassword.isEmpty) {
       throw const AuthError('Enter your current password.');
@@ -354,24 +353,11 @@ class AuthModel {
       throw const AuthError('Use at least 8 characters for your new password.');
     }
 
-    final normalizedAnswers = _answers(answers);
     final auth = firebaseAuth;
     final user = auth?.currentUser;
     final email = user?.email;
-    final store = firestore;
-    if (auth == null || user == null || email == null || store == null) {
+    if (auth == null || user == null || email == null) {
       throw const AuthError('Firebase password changes are not configured.');
-    }
-
-    final accountDoc = await store.collection('users').doc(user.uid).get();
-    final savedAnswers = accountDoc.data()?['securityAnswers'] as String?;
-    if (savedAnswers == null) {
-      throw const AuthError(
-        'Security questions are not set up for this account.',
-      );
-    }
-    if (!await _matches(normalizedAnswers, savedAnswers)) {
-      throw const AuthError('Check both security answers and try again.');
     }
 
     try {
@@ -388,6 +374,55 @@ class AuthModel {
     if (localUser != null) {
       localUser['password'] = await _encode(newPassword);
       await write(jsonEncode(users));
+    }
+  }
+
+  Future<void> requestPasswordReset({
+    required String identifier,
+    required List<String> answers,
+  }) async {
+    final normalizedId = _normalize(identifier);
+    if (normalizedId.isEmpty) {
+      throw const AuthError('Enter your email or username.');
+    }
+
+    final normalizedAnswers = _answers(answers);
+    final users = await _load();
+    final localUser = _find(users, normalizedId);
+    String? email = localUser?['email'] as String?;
+    String? savedAnswers = localUser?['answers'] as String?;
+
+    if (email == null && normalizedId.contains('@')) {
+      email = normalizedId;
+    }
+
+    final auth = firebaseAuth;
+    final store = firestore;
+    if (email != null && store != null) {
+      final query = await store
+          .collection('users')
+          .where('email', isEqualTo: email)
+          .limit(1)
+          .get();
+      if (query.docs.isNotEmpty) {
+        savedAnswers = query.docs.single.data()['securityAnswers'] as String?;
+      }
+    }
+
+    if (email == null || savedAnswers == null) {
+      throw const AuthError('No account was found for that email or username.');
+    }
+    if (!await _matches(normalizedAnswers, savedAnswers)) {
+      throw const AuthError('Check both security answers and try again.');
+    }
+    if (auth == null) {
+      throw const AuthError('Password reset by email is not configured.');
+    }
+
+    try {
+      await auth.sendPasswordResetEmail(email: email);
+    } on FirebaseAuthException catch (error) {
+      throw _firebaseError(error);
     }
   }
 
