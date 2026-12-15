@@ -1075,6 +1075,7 @@ class _ScheduleInterviewDialogState extends State<_ScheduleInterviewDialog> {
             icon: const Icon(Icons.calendar_today_outlined),
             label: Text('${_date.month}/${_date.day}/${_date.year}'),
           ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             key: const Key('interview-time'),
             onPressed: _selectTime,
