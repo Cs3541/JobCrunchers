@@ -7,6 +7,7 @@ import 'package:job_crunchers/models/auth_model.dart';
 import 'package:job_crunchers/models/calendar_event_store.dart';
 import 'package:job_crunchers/models/job.dart';
 import 'package:job_crunchers/models/job_seeker_profile.dart';
+import 'package:job_crunchers/models/salary.dart';
 import 'package:job_crunchers/views/home_screen.dart';
 
 class _Store {
@@ -224,6 +225,8 @@ void main() {
           onLogout: () async {},
           onToggleDarkMode: () {},
           loadJobs: () async => [job],
+          loadSalaries: () async => const [],
+          loadSkills: () async => const [],
         ),
       ),
     );
@@ -251,6 +254,54 @@ void main() {
     await tester.tap(todayCell);
     await tester.pumpAndSettle();
     expect(find.textContaining('Interview: Data Analyst'), findsOneWidget);
+  });
+
+  testWidgets('salary results can schedule an interview', (tester) async {
+    final eventStore = CalendarEventStore();
+    final profileStore = JobSeekerProfileStore();
+    addTearDown(eventStore.dispose);
+    addTearDown(profileStore.dispose);
+    const salary = Salary(
+      id: 1,
+      company: 'Acme',
+      jobTitle: 'Platform Engineer',
+      city: 'Toronto',
+      salaryMin: 90000,
+      salaryMax: 110000,
+      salaryIsEstimate: false,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          eventStore: eventStore,
+          profileStore: profileStore,
+          auth: const AuthModel(),
+          onLogout: () async {},
+          onToggleDarkMode: () {},
+          loadJobs: () async => const [],
+          loadSalaries: () async => const [salary],
+          loadSkills: () async => const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scheduleButton = find.byTooltip(
+      'Schedule interview for Platform Engineer',
+    );
+    expect(scheduleButton, findsOneWidget);
+    await tester.tap(scheduleButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('schedule-interview-save')));
+    await tester.pumpAndSettle();
+
+    final today = DateUtils.dateOnly(DateTime.now());
+    expect(
+      eventStore.eventsFor(today).single.description,
+      'Interview: Platform Engineer',
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

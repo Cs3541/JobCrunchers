@@ -23,6 +23,8 @@ class HomeScreen extends StatefulWidget {
     required this.onLogout,
     required this.onToggleDarkMode,
     this.loadJobs = Job.fetchAllJobs,
+    this.loadSalaries = Salary.fetchAllSalaries,
+    this.loadSkills = Job.fetchAvailablePrimarySkills,
   });
 
   final CalendarEventStore eventStore;
@@ -31,6 +33,8 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function() onLogout;
   final VoidCallback onToggleDarkMode;
   final Future<List<Job>> Function() loadJobs;
+  final Future<List<Salary>> Function() loadSalaries;
+  final Future<List<String>> Function() loadSkills;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -64,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final FavoritesStore _favorites = FavoritesStore();
 
   Future<void> _loadSkillsFromDb() async {
-    final dbSkills = await Job.fetchAvailablePrimarySkills();
+    final dbSkills = await widget.loadSkills();
     final merged = <String>{
       ...dbSkills.where((s) => !_deletedSkills.contains(s)),
       //..._renamedSkills.values.where((s) => !_deletedSkills.contains(s)),
@@ -264,7 +268,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (trimmed.isEmpty) {
       jobs = await widget.loadJobs();
-      salaries = await Salary.fetchAllSalaries();
+      salaries = await widget.loadSalaries();
     } else if (_searchFilterMode == _SearchFilterMode.city) {
       jobs = await Job.searchByCountry(trimmed);
       salaries = await Salary.searchByCity(trimmed);
@@ -319,7 +323,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       return ListTile(
         key: ValueKey('job-${item.id}'),
-        onTap: () => _scheduleInterview(item),
+        onTap: () => _scheduleInterview(item.jobTitle),
         title: Text(item.jobTitle),
         subtitle: Text(
           '$place · ${item.primarySkill} (Demand ${item.skillDemandScore}) · ${item.experienceLevel}',
@@ -346,7 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 4),
             IconButton(
               tooltip: 'Schedule interview for ${item.jobTitle}',
-              onPressed: () => _scheduleInterview(item),
+              onPressed: () => _scheduleInterview(item.jobTitle),
               icon: const Icon(Icons.event_available_outlined),
             ),
             IconButton(
@@ -374,13 +378,22 @@ class _HomeScreenState extends State<HomeScreen> {
     if (item is Salary) {
       return ListTile(
         key: ValueKey('salary-${item.id}'),
+        onTap: () => _scheduleInterview(item.jobTitle),
         title: Text(item.jobTitle),
         subtitle: Text('$place · ${item.company}'),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(salaryLabel),
+          IconButton(
+            tooltip: 'Schedule interview for ${item.jobTitle}',
+            onPressed: () => _scheduleInterview(item.jobTitle),
+            icon: const Icon(Icons.event_available_outlined),
+          ),
             IconButton(
+            tooltip: _favorites.isSalaryJobFavorite(item.id)
+                ? 'Remove favorite'
+                : 'Save favorite',
               icon: Icon(
                 _favorites.isSalaryJobFavorite(item.id)
                     ? Icons.star
@@ -614,12 +627,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _scheduleInterview(Job job) async {
+  Future<void> _scheduleInterview(String jobTitle) async {
     final interviewAt = await showDialog<DateTime>(
       context: context,
-      builder: (context) => _ScheduleInterviewDialog(
-        jobTitle: job.jobTitle,
-      ),
+      builder: (context) => _ScheduleInterviewDialog(jobTitle: jobTitle),
     );
     if (interviewAt == null || !mounted) return;
 
@@ -630,7 +641,7 @@ class _HomeScreenState extends State<HomeScreen> {
         date,
         CalendarEvent(
           time: time,
-          description: 'Interview: ${job.jobTitle}',
+          description: 'Interview: $jobTitle',
         ),
       );
     } catch (error) {
@@ -965,7 +976,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
                               ),
-                              searchBar(context),
+                              Expanded(child: searchBar(context)),
                               const SizedBox(width: 24),
                               endDrawerButton(context),
                             ],
